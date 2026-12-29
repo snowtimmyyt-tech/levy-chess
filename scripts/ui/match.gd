@@ -44,6 +44,11 @@ var delete_chance := 0.005  # Mr. Gambit, per turn after move 5
 var blunder_chance := BLUNDER_CHANCE
 var blunder_encounters := 0
 var deleted := false
+var illegal_chance := 0.08  # Mr. Gambit cheats, per turn
+var double_chance := 0.07
+var cheat_after := 6        # plies before he dares
+var cheats_left := 3
+var undo_floor := 0         # cannot take back past a double move
 var charge := -1            # moves left to break the charge, -1 = not charging
 var ascend_used := false
 var ascended := 0           # boss moves of queen power left
@@ -176,7 +181,7 @@ func _refresh() -> void:
 			text += "\n%d.  " % (i / 2 + 1)
 		text += h.san + ("" if h.grade == "" else " [color=#%s]%s[/color]" % [_grade_color(h.grade).to_html(false), _symbol(h.grade)]) + "     "
 	_moves.text = text.strip_edges()
-	_undo.disabled = over or busy or undos <= 0 or history.size() < 2
+	_undo.disabled = over or busy or undos <= 0 or history.size() - 2 < undo_floor
 	_undo.text = "Undo" if undos > 100 or undos <= 0 else "Undo (%d)" % undos
 	_hint.disabled = over or busy
 
@@ -423,9 +428,28 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition, broke:
 
 
 func _on_ai_move(r: Dictionary) -> void:
-	var info: Dictionary = await _apply(r.move)
+	var move: int = r.move
+	var cheat := ""
+	if opp == "gambit" and cfg.mode not in ["training", "puzzle"] and cheats_left > 0 and history.size() >= cheat_after:
+		var roll := randf()
+		if roll < illegal_chance:
+			var illegal := _illegal_move()
+			if illegal >= 0:
+				move = illegal
+				cheat = "illegal"
+		elif roll < illegal_chance + double_chance:
+			cheat = "double"
+	var info: Dictionary = await _apply(move)
 	if not is_inside_tree():
 		return
+	_banner.text = ""
+	if cheat == "illegal":
+		history.back().san += " (illegal!)"
+		_caught("ILLEGAL MOVE!  He does not care.", "“Rules? It's MY stream.”")
+	elif cheat == "double" and not pos.in_check():
+		await _second_move()
+		if not is_inside_tree():
+			return
 	if info.victim == ChessPosition.QUEEN:
 		_react("win", "hang")
 	elif pos.in_check():
@@ -444,6 +468,84 @@ func _on_ai_move(r: Dictionary) -> void:
 		if not is_inside_tree():
 			return
 	_next_turn()
+
+
+# ---- Mr. Gambit cheats ------------------------------------------------------
+
+func _caught(banner: String, line: String) -> void:
+	cheats_left -= 1
+	_banner.text = banner
+	_say(line)
+	_character.set_mood("laugh")
+	fx.glitch(1.0)
+	Audio.voice(opp)
+	_refresh()
+
+
+## A move the rules forbid. It never touches a king or queen, never leaves his
+## own king in check and never ends the game on the spot. -1 if none exists.
+func _illegal_move() -> int:
+	var legal := pos.legal_moves()
+	var us := pos.turn
+	var captures: Array = []
+	var quiet: Array = []
+	for from in 64:
+		var t := pos.board[from] * us
+		if t < ChessPosition.KNIGHT or t > ChessPosition.QUEEN:
+			continue
+		for to in 64:
+			var target := -pos.board[to] * us
+			var m: int = from | (to << 6)
+			if target < 0 or target > ChessPosition.BISHOP or m in legal:
+				continue
+			pos.make(m)
+			var fine := not pos.attacked(pos.kings[0 if us == 1 else 1], -us) and not pos.legal_moves().is_empty()
+			pos.unmake()
+			if fine:
+				(captures if target > 0 else quiet).append(m)
+	var pool := captures if not captures.is_empty() and randf() < 0.6 else quiet
+	return -1 if pool.is_empty() else pool[randi() % pool.size()]
+
+
+## He simply goes again: a quiet move that cannot mate or stalemate you.
+func _second_move() -> void:
+	pos.turn = -pos.turn
+	pos.ep = -1
+	var ai := ChessAI.new()
+	ai.pos = pos
+	var best := -1
+	var best_score := -ChessAI.INF
+	for m in pos.legal_moves():
+		if pos.board[ChessPosition.m_to(m)] != 0:
+			continue
+		pos.make(m)
+		var playable := not pos.legal_moves().is_empty()
+		pos.unmake()
+		if not playable:
+			continue
+		var score := ai.score_move(m, 1) + randi_range(0, 40)
+		if score > best_score:
+			best_score = score
+			best = m
+	if best < 0:
+		pos.turn = -pos.turn
+		return
+	var san := pos.san(best)
+	_caught("HE MOVES AGAIN!", "“And ANOTHER one!”")
+	await get_tree().create_timer(0.6).timeout
+	if not is_inside_tree():
+		return
+	await board.animate(pos, best)
+	if not is_inside_tree():
+		return
+	pos.make(best)
+	keys.append(pos.key())
+	history.back().san += " + " + san
+	undo_floor = history.size()
+	board.sync(pos)
+	if pos.in_check():
+		Audio.play("check")
+	_refresh()
 
 
 # ---- signature ability: all-queen transformation ---------------------------
@@ -659,7 +761,7 @@ func _pop() -> void:
 
 ## Takes back to your previous turn.
 func undo() -> void:
-	if busy or over or undos <= 0 or history.is_empty() or pos.turn != human:
+	if busy or over or undos <= 0 or history.is_empty() or pos.turn != human or history.size() - 2 < undo_floor:
 		return
 	if history.size() < 2:
 		return

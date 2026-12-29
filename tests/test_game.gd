@@ -231,6 +231,30 @@ func _run() -> void:
 	check("board deleted screen", await until(func(): return gm.find_child("Results", true, false) != null))
 	check("deleted game is not recorded", save.stats.played == before_delete and gm.deleted)
 
+	# Mr. Gambit's cheating.
+	for kind in ["illegal", "double"]:
+		main.goto("match", {"mode": "classic", "opponent": "gambit", "difficulty": 0, "color": 1})
+		var ch = main.screen
+		ch.cheat_after = 0
+		ch.delete_chance = 0.0
+		ch.blunder_chance = 0.0
+		ch.illegal_chance = 1.0 if kind == "illegal" else 0.0
+		ch.double_chance = 1.0 if kind == "double" else 0.0
+		var start := ChessPosition.new()
+		await move(ch, "e4")
+		await until(func(): return ch.history.size() == 2 and not ch.busy and ch.cheats_left == 2)
+		var black_home: int = range(48, 64).filter(func(s): return ch.pos.board[s] == start.board[s]).size()
+		if kind == "illegal":
+			start.set_fen(start.fen())
+			start.make(ChessPosition.parse_square("e2") | (ChessPosition.parse_square("e4") << 6))
+			var said: bool = ch.history[1].san.contains("illegal")
+			check("gambit plays an illegal move", said and ch.pos.turn == 1 and not ch.pos.legal_moves().is_empty())
+		else:
+			check("gambit moves twice", ch.history[1].san.contains(" + ") and black_home <= 14 and ch.pos.turn == 1)
+			ch.undo()
+			check("cannot undo past a double move", ch.history.size() == 2)
+		check("his king is safe after cheating (%s)" % kind, not ch.pos.attacked(ch.pos.kings[1], 1))
+
 	# Classic match: real clicks, grading, AI reply, undo.
 	main.goto("match", {"mode": "classic", "opponent": "grandmaster", "difficulty": 0, "color": 1})
 	var m = main.screen

@@ -4,7 +4,7 @@ Run on Linux with Godot 4.3 and software rendering.
 
 ```
 godot --headless -s tests/test_chess.gd          # 20 checks, 0 failures
-godot -s tests/test_game.gd -- shots=some/dir    # 98 checks, 0 failures (needs a display)
+godot -s tests/test_game.gd -- shots=some/dir    # 103 checks, 0 failures (needs a display)
 ```
 
 | Item | Result | How |
@@ -21,6 +21,7 @@ godot -s tests/test_game.gd -- shots=some/dir    # 98 checks, 0 failures (needs 
 | PNG/WebP character import | Pass | A temporary custom character was loaded, played and removed |
 | All-queen transformation | Pass | Warning, real piece types, revert and break-by-check, for both bosses |
 | Blood, hand capture, board deletion | Pass | Stains appear and can be turned off; a deleted game is not recorded |
+| Mr. Gambit cheating | Pass | Illegal and double moves forced on; his king stays safe, undo is blocked past a double |
 | Settings and progress saving | Pass | Written and read back |
 | Exported game data | Pass | The .exe's embedded pack loaded and ran under Linux Godot without script errors |
 

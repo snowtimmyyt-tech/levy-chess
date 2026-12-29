@@ -66,6 +66,11 @@ It waits a move if transforming would checkmate or stalemate you on the spot. It
 
 **Laser attack:** a warning, then the dodge encounter (triggers in the table above).
 
+**Cheating:** Mr. Gambit sometimes plays an illegal move (8% per turn) or moves twice (7%), at most three
+cheats a match and not in his first three moves. A banner tells you, so it is not mistaken for a bug.
+A cheat never touches your king or queen with an illegal move, and never mates you outright.
+You cannot undo past a double move.
+
 ## About the reference recording
 The development plan mentions a gameplay recording. It was not attached, so the layout follows the
 plan's written description (dark interface, green-and-white board, portraits, laser encounter,
