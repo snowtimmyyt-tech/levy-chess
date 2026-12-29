@@ -4,7 +4,10 @@ extends Control
 
 signal leave(where: String, config: Dictionary)
 
-const HUMAN_ENCOUNTER_COOLDOWN := 6
+const HUMAN_ENCOUNTER_COOLDOWN := 12 # your moves between encounters
+const BLUNDER_CHANCE := 0.35          # not every blunder starts one
+const BLUNDER_ENCOUNTERS := 2         # at most, per match
+const BOSS_ENCOUNTER_COOLDOWN := 10
 const ASCEND_AT_PLY := 14   # boss starts charging after about 7 full moves
 const ASCEND_WARNING := 2   # your moves to break the charge with a check
 const ASCEND_TURNS := 3     # boss moves the queens last
@@ -37,6 +40,10 @@ var encounters_run := 0
 var since_encounter := HUMAN_ENCOUNTER_COOLDOWN
 var queen_triggered := false
 var result := 0
+var delete_chance := 0.005  # Mr. Gambit, per turn after move 5
+var blunder_chance := BLUNDER_CHANCE
+var blunder_encounters := 0
+var deleted := false
 var charge := -1            # moves left to break the charge, -1 = not charging
 var ascend_used := false
 var ascended := 0           # boss moves of queen power left
@@ -79,6 +86,9 @@ func _ready() -> void:
 	board.visible = true
 	board.flipped = human < 0
 	board.yaw = 0.0
+	board.clear_blood()
+	board.hunter = -human if cfg.mode != "puzzle" else 0
+	board.hunter_color = Opponents.DATA[opp].color
 	board.sync(pos)
 	board.square_clicked.connect(_on_square)
 	Audio.music("music_game")
@@ -400,10 +410,11 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition, broke:
 		if cfg.mode == "boss":
 			if history.size() >= 11 and encounters_run == 0:
 				reason = "boss"
-			elif since_encounter >= HUMAN_ENCOUNTER_COOLDOWN and (pos.in_check() or info.victim == ChessPosition.QUEEN):
+			elif since_encounter >= BOSS_ENCOUNTER_COOLDOWN and (pos.in_check() or info.victim == ChessPosition.QUEEN):
 				reason = "boss"
-		elif g == "Blunder" and since_encounter >= HUMAN_ENCOUNTER_COOLDOWN:
+		elif g == "Blunder" and since_encounter >= HUMAN_ENCOUNTER_COOLDOWN and blunder_encounters < BLUNDER_ENCOUNTERS and randf() < blunder_chance:
 			reason = "blunder"
+			blunder_encounters += 1
 		if reason != "" and charge < 0:
 			await _encounter()
 			if over or not is_inside_tree():
@@ -425,6 +436,9 @@ func _on_ai_move(r: Dictionary) -> void:
 		await _encounter()
 		if over or not is_inside_tree():
 			return
+	if opp == "gambit" and cfg.mode not in ["training", "puzzle"] and history.size() >= 10 and outcome() == "" and randf() < delete_chance:
+		_delete_board()
+		return
 	if cfg.mode == "boss":
 		await _boss_turn_end()
 		if not is_inside_tree():
@@ -543,6 +557,32 @@ func _encounter() -> void:
 		undos = 0
 		_react("win", "win")
 		_say("Struck! Your undo is gone for this match.")
+
+
+## Rare tantrum: the board is wiped and the game counts for nobody.
+func _delete_board() -> void:
+	over = true
+	busy = true
+	deleted = true
+	result = 0
+	board.interactive = false
+	_close_dialog()
+	_refresh()
+	_character.set_mood("drama", 99)
+	_say("“That's it. I'm DELETING the board!”")
+	_status.text = "Board deleted"
+	Audio.silence()
+	Audio.voice(opp)
+	await get_tree().create_timer(0.8).timeout
+	if not is_inside_tree():
+		return
+	board.delete_board()
+	fx.glitch(1.0)
+	fx.flash(0.6)
+	Audio.play("jumpscare", 0.6, -6)
+	await get_tree().create_timer(1.6).timeout
+	if is_inside_tree():
+		_show_results("the board was deleted, so nobody wins")
 
 
 # ---- puzzles ----------------------------------------------------------------
@@ -700,7 +740,7 @@ func _show_results(why: String) -> void:
 	var v := UIKit.vbox(UIKit.panel(holder), 8)
 	v.custom_minimum_size.x = 520
 	var puzzle: bool = cfg.mode == "puzzle"
-	UIKit.title(v, "VICTORY" if result > 0 else ("DEFEAT" if result < 0 else "DRAW"), 64)
+	UIKit.title(v, "BOARD DELETED" if deleted else ("VICTORY" if result > 0 else ("DEFEAT" if result < 0 else "DRAW")), 64)
 	UIKit.label(v, why.capitalize(), 20)
 	var pic := Character.portrait(opp, Vector2i(520, 250))
 	v.add_child(pic)

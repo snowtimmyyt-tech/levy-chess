@@ -220,7 +220,7 @@ func _settings_widgets(v: VBoxContainer) -> void:
 	_option(v, "Resolution", Settings.RESOLUTIONS.map(func(r): return "%d x %d" % [r.x, r.y]), Settings.value("resolution"), func(i): Settings.set_value("resolution", i))
 	_option(v, "Display", ["Windowed", "Fullscreen"], int(Settings.value("fullscreen")), func(i): Settings.set_value("fullscreen", i == 1))
 	_option(v, "Graphics quality", ["Low", "Medium", "High"], Settings.value("quality"), func(i): Settings.set_value("quality", i))
-	for s in [["VSync", "vsync"], ["Camera shake", "shake"], ["Horror effects", "horror"]]:
+	for s in [["VSync", "vsync"], ["Camera shake", "shake"], ["Horror effects", "horror"], ["Blood", "blood"]]:
 		var key: String = s[1]
 		_option(v, s[0], ["Off", "On"], int(Settings.value(key)), func(i): Settings.set_value(key, i == 1))
 	for s in [["Master volume", "master", 0.0, 1.0], ["Music volume", "music", 0.0, 1.0], ["Sound effects", "sfx", 0.0, 1.0], ["Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0]]:

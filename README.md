@@ -30,7 +30,13 @@ The .exe is not code-signed, so Windows SmartScreen may warn: choose *More info 
 | Boss | After your 6th move, then on checking the boss or taking its queen | Match lost |
 | Training, Puzzles | Never | |
 
-After an encounter there is a cooldown of 6 of your moves (the queen trigger fires once per match).
+A blunder only starts an encounter about one time in three, at most twice a match, with 12 of your moves
+between encounters (Boss Battles: 10). The queen trigger fires once per match.
+
+## Gore and tantrums
+Captures splash blood that stays on the board; the opponent's captures come with eye beams and a crushing
+hand. Turn blood off in Settings. Mr. Gambit has a small chance each turn, after move 5, of deleting the
+board: the game ends and counts for nobody.
 
 ## Your own opponents
 Make a `characters` folder next to `EvilChess.exe`, with one folder per opponent:

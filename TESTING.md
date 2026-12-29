@@ -4,7 +4,7 @@ Run on Linux with Godot 4.3 and software rendering.
 
 ```
 godot --headless -s tests/test_chess.gd          # 20 checks, 0 failures
-godot -s tests/test_game.gd -- shots=some/dir    # 93 checks, 0 failures (needs a display)
+godot -s tests/test_game.gd -- shots=some/dir    # 98 checks, 0 failures (needs a display)
 ```
 
 | Item | Result | How |
@@ -20,6 +20,7 @@ godot -s tests/test_game.gd -- shots=some/dir    # 93 checks, 0 failures (needs 
 | Challenge buttons | Pass | Each card loads its opponent into a match |
 | PNG/WebP character import | Pass | A temporary custom character was loaded, played and removed |
 | All-queen transformation | Pass | Warning, real piece types, revert and break-by-check, for both bosses |
+| Blood, hand capture, board deletion | Pass | Stains appear and can be turned off; a deleted game is not recorded |
 | Settings and progress saving | Pass | Written and read back |
 | Exported game data | Pass | The .exe's embedded pack loaded and ran under Linux Godot without script errors |
 

@@ -8,7 +8,7 @@ const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1
 const DEFAULTS := {
 	"resolution": 1, "fullscreen": false, "quality": 2, "vsync": true,
 	"master": 0.8, "music": 0.6, "sfx": 0.8,
-	"shake": true, "horror": true, "mouse_sensitivity": 1.0,
+	"shake": true, "horror": true, "blood": true, "mouse_sensitivity": 1.0,
 }
 
 var data: Dictionary = DEFAULTS.duplicate()

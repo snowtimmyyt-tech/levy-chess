@@ -205,6 +205,32 @@ func _run() -> void:
 		var r := ChessAI.new().choose(p, 2, 800, st.noise, st.aggression, {}, st.advance, st.pawns)
 		check(id + " picks a legal move", r.move in p.legal_moves())
 
+	# Captures leave blood; the opponent's capture uses the hand. Puzzle-free match.
+	main.goto("match", {"mode": "classic", "opponent": "gambit", "difficulty": 0, "color": 1, "fen": "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1"})
+	var gm = main.screen
+	gm.blunder_chance = 0.0
+	gm.delete_chance = 0.0
+	await move(gm, "exd5")
+	await until(func(): return gm.history.size() >= 1)
+	check("capture leaves blood", gm.board._gore.get_child_count() > 10)
+	await shot("14_blood")
+	main.goto("match", {"mode": "classic", "opponent": "gambit", "difficulty": 0, "color": -1, "fen": "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1"})
+	gm = main.screen
+	check("hand capture completes", await until(func(): return gm.history.size() == 1 and not gm.busy))
+	settings.set_value("blood", false)
+	gm.board.clear_blood()
+	gm.board.blood(Vector3.ZERO)
+	check("blood can be turned off", gm.board._gore.get_child_count() == 0)
+	settings.set_value("blood", true)
+	# Deleting the board ends the game without touching the record.
+	var before_delete: int = save.stats.played
+	main.goto("match", {"mode": "classic", "opponent": "gambit", "difficulty": 0, "color": 1})
+	gm = main.screen
+	await until(func(): return not gm.busy)
+	gm._delete_board()
+	check("board deleted screen", await until(func(): return gm.find_child("Results", true, false) != null))
+	check("deleted game is not recorded", save.stats.played == before_delete and gm.deleted)
+
 	# Classic match: real clicks, grading, AI reply, undo.
 	main.goto("match", {"mode": "classic", "opponent": "grandmaster", "difficulty": 0, "color": 1})
 	var m = main.screen

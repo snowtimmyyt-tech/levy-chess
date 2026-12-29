@@ -292,6 +292,7 @@ func _update_hazard(h: Dictionary, delta: float) -> void:
 		_place(h.node, h.a, h.b, h.width, height, height / 2 + 0.02)
 	if firing and not h.get("fired", false):
 		h.fired = true
+		_eye_lasers(h.a if h.kind == "spot" else (h.a + h.b) / 2)
 		Audio.play("laser", randf_range(0.9, 1.15), -6)
 		_shake = 0.08
 		_sparks(h.a if h.kind == "spot" else (h.a + h.b) / 2)
@@ -328,6 +329,33 @@ func _sparks(at: Vector2) -> void:
 	get_tree().create_timer(1.0).timeout.connect(p.queue_free)
 
 
+## Beams from the boss's eyes down to where the strike lands.
+func _eye_lasers(at: Vector2) -> void:
+	var to := global_position + Vector3(at.x, 0.2, at.y)
+	for x in [-0.25, 0.25]:
+		var from := _boss._sprite.to_global(Vector3(x, 0.15, 0.05))
+		var beam := BoxMesh.new()
+		beam.size = Vector3(0.06, 0.06, from.distance_to(to))
+		var mi := _mesh(beam, PieceFactory.glow(Color(1, 0.05, 0.02), 4.0))
+		mi.look_at_from_position((from + to) / 2, to)
+		get_tree().create_timer(0.3).timeout.connect(mi.queue_free)
+
+
+func _blood(at: Vector2) -> void:
+	if not Settings.value("blood"):
+		return
+	Audio.play("splat")
+	for i in 30:
+		var drop := CylinderMesh.new()
+		drop.top_radius = randf_range(0.03, 0.16)
+		drop.bottom_radius = drop.top_radius
+		drop.height = 0.008
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(randf_range(0.3, 0.6), 0.0, 0.01)
+		var p := at + Vector2.from_angle(randf() * TAU) * randf_range(0.0, 1.4)
+		_mesh(drop, mat).position = Vector3(p.x, 0.015, p.y)
+
+
 func _hit() -> void:
 	lives -= 1
 	_invulnerable = 1.2
@@ -336,6 +364,7 @@ func _hit() -> void:
 	fx.flash(0.5)
 	fx.glitch(0.6)
 	_sparks(_player_pos)
+	_blood(_player_pos)
 	_boss.set_mood("laugh", 1.2)
 	_title.text = "“%s”" % Opponents.DATA[opponent].lines.laser_hit
 	_title_until = time + 1.2

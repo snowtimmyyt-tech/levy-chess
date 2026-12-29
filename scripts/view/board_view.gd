@@ -21,6 +21,9 @@ var _sun: DirectionalLight3D
 var _anim: Tween
 var _check_sq := -1
 var _mated_sq := -1
+var hunter := 0 # colour whose captures are done by the opponent's hand and eyes
+var hunter_color := Color(0.8, 0.1, 0.1)
+var _gore: Node3D
 
 
 static func square_pos(sq: int) -> Vector3:
@@ -59,6 +62,8 @@ func _ready() -> void:
 	add_child(_piece_root)
 	_marks = Node3D.new()
 	add_child(_marks)
+	_gore = Node3D.new()
+	add_child(_gore)
 	_sun = DirectionalLight3D.new()
 	_sun.rotation = Vector3(-0.95, 0.5, 0)
 	_sun.light_energy = 0.6
@@ -135,6 +140,7 @@ func sync(pos: ChessPosition) -> void:
 ## Animates move m (pos is the position BEFORE the move). Await the result.
 func animate(pos: ChessPosition, m: int) -> void:
 	clear_marks()
+	var turn := pos.turn
 	var from := ChessPosition.m_from(m)
 	var to := ChessPosition.m_to(m)
 	var flag := ChessPosition.m_flag(m)
@@ -154,7 +160,12 @@ func animate(pos: ChessPosition, m: int) -> void:
 	await get_tree().create_timer(0.38).timeout
 	if victim and is_instance_valid(victim):
 		burst(square_pos(victim_sq), Color(0.9, 0.05, 0.05) if pos.board[victim_sq] < 0 else Color(0.9, 0.85, 0.7))
-		victim.visible = false
+		if turn == hunter:
+			eye_beams(square_pos(victim_sq))
+			await crush(square_pos(victim_sq), victim)
+		blood(square_pos(victim_sq))
+		if is_instance_valid(victim):
+			victim.visible = false
 		shake = maxf(shake, 0.18)
 		Audio.play("capture")
 	else:
@@ -179,6 +190,104 @@ func burst(at: Vector3, color: Color, amount: int = 40) -> void:
 	p.emitting = true
 	add_child(p)
 	get_tree().create_timer(1.4).timeout.connect(p.queue_free)
+
+
+## Spray plus stains that stay on the board for the rest of the match.
+func blood(at: Vector3) -> void:
+	if not Settings.value("blood"):
+		return
+	Audio.play("splat", randf_range(0.85, 1.15))
+	burst(at, Color(0.55, 0.0, 0.01), 160)
+	var quality: int = Settings.value("quality")
+	for i in [14, 28, 44][quality]:
+		var drop := CylinderMesh.new()
+		var far: bool = i < 3
+		drop.top_radius = randf_range(0.22, 0.36) if far else randf_range(0.03, 0.13)
+		drop.bottom_radius = drop.top_radius
+		drop.height = 0.006
+		drop.radial_segments = 10
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(randf_range(0.25, 0.5), 0.0, 0.01)
+		mat.roughness = 0.1
+		var reach := randf_range(0.0, 0.4) if far else randf_range(0.2, 2.2)
+		var p := at + Vector3(reach, 0, 0).rotated(Vector3.UP, randf() * TAU)
+		p.x = clampf(p.x, -4.4, 4.4)
+		p.z = clampf(p.z, -4.4, 4.4)
+		p.y = 0.005 + randf() * 0.008
+		_mesh(_gore, drop, mat).position = p
+	while _gore.get_child_count() > 400:
+		var old := _gore.get_child(0)
+		_gore.remove_child(old)
+		old.queue_free()
+
+
+func clear_blood() -> void:
+	for c in _gore.get_children():
+		_gore.remove_child(c)
+		c.queue_free()
+
+
+## Two beams from the opponent's side of the table to a square.
+func eye_beams(target: Vector3) -> void:
+	Audio.play("laser", 1.2, -4)
+	var side := -1.0 if hunter < 0 else 1.0 # black sits at -Z, white at +Z
+	for x in [-0.6, 0.6]:
+		var from := Vector3(x, 3.2, -5.2 if side < 0 else 5.2)
+		var to := target + Vector3(0, 0.4, 0)
+		var beam := BoxMesh.new()
+		beam.size = Vector3(0.09, 0.09, from.distance_to(to))
+		var mi := _mesh(self, beam, PieceFactory.glow(Color(1, 0.05, 0.02), 4.0))
+		mi.look_at_from_position((from + to) / 2, to)
+		create_tween().tween_property(mi, "scale", Vector3(0.05, 0.05, 1), 0.45)
+		get_tree().create_timer(0.45).timeout.connect(mi.queue_free)
+
+
+## A hand reaches down, grabs the piece and squeezes it.
+func crush(at: Vector3, victim: Node3D) -> void:
+	var hand := Node3D.new()
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = hunter_color.darkened(0.45)
+	skin.roughness = 0.6
+	var palm := BoxMesh.new()
+	palm.size = Vector3(0.8, 0.28, 0.7)
+	_mesh(hand, palm, skin).position.y = 0.3
+	var arm := BoxMesh.new()
+	arm.size = Vector3(0.4, 2.4, 0.4)
+	_mesh(hand, arm, skin).position.y = 1.6
+	var fingers: Array = []
+	for d in [Vector3(-0.3, 0, -0.34), Vector3(0, 0, -0.38), Vector3(0.3, 0, -0.34), Vector3(0, 0, 0.38)]:
+		var finger := CapsuleMesh.new()
+		finger.radius = 0.09
+		finger.height = 0.75
+		var f := _mesh(hand, finger, skin)
+		f.position = d * 1.35 + Vector3(0, -0.05, 0)
+		fingers.append(f)
+	hand.position = at + Vector3(0, 4.0, 0)
+	add_child(hand)
+	var t := create_tween()
+	t.tween_property(hand, "position:y", at.y + 0.6, 0.22).set_ease(Tween.EASE_IN)
+	for f in fingers:
+		t.parallel().tween_property(f, "position", f.position * Vector3(0.45, 1, 0.45), 0.22)
+	await t.finished
+	if is_instance_valid(victim):
+		victim.scale = Vector3(1.4, 0.25, 1.4)
+	shake = maxf(shake, 0.35)
+	var lift := create_tween()
+	lift.tween_interval(0.18)
+	lift.tween_property(hand, "position:y", 6.0, 0.3)
+	lift.tween_callback(hand.queue_free)
+
+
+## Every piece is flung away.
+func delete_board() -> void:
+	clear_marks()
+	for sq in pieces:
+		var n: Node3D = pieces[sq]
+		var t := create_tween().set_parallel()
+		t.tween_property(n, "position", n.position + Vector3(randf_range(-6, 6), randf_range(3, 8), randf_range(-6, 6)), 1.1)
+		t.tween_property(n, "rotation", Vector3(randf() * 9, randf() * 9, randf() * 9), 1.1)
+		t.tween_property(n, "scale", Vector3.ZERO, 1.1).set_ease(Tween.EASE_IN)
+	shake = 0.8
 
 
 func clear_marks() -> void:
