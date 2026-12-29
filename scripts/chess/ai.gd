@@ -12,49 +12,124 @@ var nodes := 0
 var aborted := false
 var cancel := false
 var qlimit := 10
+var table := {}   # position hash -> [depth, score, bound, best move]
+var killers := {} # ply -> [quiet moves that caused cutoffs]
+var history := {} # from|to -> how often a quiet move was good
+const EXACT := 0
+const LOWER := 1
+const UPPER := 2
+
+# Piece-square tables from white's side, a1 first.
+const PST_PAWN := [0,0,0,0,0,0,0,0, 5,10,10,-20,-20,10,10,5, 5,-5,-10,0,0,-10,-5,5, 0,0,0,22,22,0,0,0, 5,5,10,27,27,10,5,5, 10,10,20,30,30,20,10,10, 50,50,50,50,50,50,50,50, 0,0,0,0,0,0,0,0]
+const PST_KNIGHT := [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,5,5,0,-20,-40, -30,5,10,15,15,10,5,-30, -30,0,15,20,20,15,0,-30, -30,5,15,20,20,15,5,-30, -30,0,10,15,15,10,0,-30, -40,-20,0,0,0,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50]
+const PST_BISHOP := [-20,-10,-10,-10,-10,-10,-10,-20, -10,5,0,0,0,0,5,-10, -10,10,10,10,10,10,10,-10, -10,0,10,10,10,10,0,-10, -10,5,5,10,10,5,5,-10, -10,0,5,10,10,5,0,-10, -10,0,0,0,0,0,0,-10, -20,-10,-10,-10,-10,-10,-10,-20]
+const PST_ROOK := [0,0,0,5,5,0,0,0, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 5,10,10,10,10,10,10,5, 0,0,0,0,0,0,0,0]
+const PST_QUEEN := [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,5,0,0,0,0,-10, -10,5,5,5,5,5,0,-10, 0,0,5,5,5,5,0,-5, -5,0,5,5,5,5,0,-5, -10,0,5,5,5,5,0,-10, -10,0,0,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20]
+const PST_KING := [20,30,10,0,0,10,30,20, 20,20,0,0,0,0,20,20, -10,-20,-20,-20,-20,-20,-20,-10, -20,-30,-30,-40,-40,-30,-30,-20, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30]
+
+
+static var _value_at := PackedInt32Array() # [(piece + 6) * 64 + square]
+var _wp := PackedInt32Array([0,0,0,0,0,0,0,0]) # white pawn ranks per file, as bits
+var _bp := PackedInt32Array([0,0,0,0,0,0,0,0])
+
+
+static func _build_tables() -> void:
+	if not _value_at.is_empty():
+		return
+	_value_at.resize(13 * 64)
+	var tables := [null, PST_PAWN, PST_KNIGHT, PST_BISHOP, PST_ROOK, PST_QUEEN, null]
+	for t in range(1, 6):
+		for s in 64:
+			_value_at[(t + 6) * 64 + s] = VALUE[t] + tables[t][s]
+			_value_at[(6 - t) * 64 + s] = -(VALUE[t] + tables[t][s ^ 56])
 
 
 func evaluate() -> int:
+	if _value_at.is_empty():
+		_build_tables()
+	var b := pos.board
 	var score := 0
 	var heavy := 0
-	var b := pos.board
-	for s in 64:
-		var t := absi(b[s])
-		if t >= 2 and t <= 5:
-			heavy += VALUE[t]
-	var endgame := heavy <= 2600
+	var white_bishops := 0
+	var black_bishops := 0
+	_wp.fill(0)
+	_bp.fill(0)
 	for s in 64:
 		var v := b[s]
 		if v == 0:
 			continue
-		var c := 1 if v > 0 else -1
-		var t := v * c
-		var f := s % 8
-		var r := s / 8 if c == 1 else 7 - s / 8
-		var centre := 6 - (absi(2 * f - 7) + absi(2 * r - 7)) / 2
-		var bonus := 0
-		match t:
-			1:
-				bonus = (r - 1) * (12 if endgame else 4)
-				if f == 3 or f == 4:
-					bonus += 6 * mini(r - 1, 3)
-			2: bonus = centre * 8 - 20
-			3: bonus = centre * 5 - 10 - (12 if r == 0 else 0)
-			4: bonus = (25 if r == 6 else 0) + (6 if f == 3 or f == 4 else 0)
-			5: bonus = centre * 2
-			6:
-				if endgame:
-					bonus = centre * 10 - 30
-				else:
-					bonus = -r * 20 + (25 if r == 0 and (f <= 2 or f >= 6) else 0)
-		score += c * (VALUE[t] + bonus)
+		score += _value_at[(v + 6) * 64 + s]
+		match v:
+			1: _wp[s & 7] |= 1 << (s >> 3)
+			-1: _bp[s & 7] |= 1 << (s >> 3)
+			2, -2: heavy += 320
+			3:
+				heavy += 330
+				white_bishops += 1
+			-3:
+				heavy += 330
+				black_bishops += 1
+			4, -4: heavy += 500
+			5, -5: heavy += 900
+	var endgame := heavy <= 2600
+	if white_bishops >= 2:
+		score += 30
+	if black_bishops >= 2:
+		score -= 30
+	for f in 8:
+		var w := _wp[f]
+		var k := _bp[f]
+		if w == 0 and k == 0:
+			continue
+		var w_side := (_wp[f - 1] if f > 0 else 0) | (_wp[f + 1] if f < 7 else 0)
+		var k_side := (_bp[f - 1] if f > 0 else 0) | (_bp[f + 1] if f < 7 else 0)
+		if w:
+			if w & (w - 1):
+				score -= 14 # doubled
+			if w_side == 0:
+				score -= 12 # isolated
+			var blockers := k | k_side
+			for r in range(1, 7):
+				if w & (1 << r) and blockers >> (r + 1) == 0:
+					score += r * r * (4 if endgame else 2) # passed
+		if k:
+			if k & (k - 1):
+				score += 14
+			if k_side == 0:
+				score += 12
+			var blockers := w | w_side
+			for r in range(1, 7):
+				if k & (1 << r) and blockers & ((1 << r) - 1) == 0:
+					score -= (7 - r) * (7 - r) * (4 if endgame else 2)
+	var wk: int = pos.kings[0]
+	var bk: int = pos.kings[1]
+	if endgame:
+		score += (6 - (absi(2 * (wk & 7) - 7) + absi(2 * (wk >> 3) - 7)) / 2) * 10
+		score -= (6 - (absi(2 * (bk & 7) - 7) + absi(2 * (bk >> 3) - 7)) / 2) * 10
+	else:
+		score += PST_KING[wk] - PST_KING[bk ^ 56]
+		for g in range(maxi(0, (wk & 7) - 1), mini(7, (wk & 7) + 1) + 1):
+			if _wp[g] & (1 << ((wk >> 3) + 1)):
+				score += 10
+		for g in range(maxi(0, (bk & 7) - 1), mini(7, (bk & 7) + 1) + 1):
+			if bk >> 3 and _bp[g] & (1 << ((bk >> 3) - 1)):
+				score -= 10
 	return score * pos.turn
 
 
-func _order(moves: Array, first: int) -> Array:
-	var keyed: Array = []
+func _key() -> int:
+	return hash(pos.board) * 524288 + (pos.turn + 1) * 131072 + pos.castling * 1024 + pos.ep + 1
+
+
+## Best-looking moves first. Priority and move are packed into one integer so
+## the native sort can be used.
+func _order(moves: Array, first: int, ply: int = -1) -> Array:
 	var b := pos.board
-	for m in moves:
+	var slot: Array = killers.get(ply, []) if ply >= 0 else []
+	var keyed := PackedInt64Array()
+	keyed.resize(moves.size())
+	for i in moves.size():
+		var m: int = moves[i]
 		var k := 0
 		var victim := absi(b[(m >> 6) & 63])
 		if m == first:
@@ -63,9 +138,15 @@ func _order(moves: Array, first: int) -> Array:
 			k = 10000 + VALUE[victim] * 10 - VALUE[absi(b[m & 63])]
 		elif (m >> 12) & 15:
 			k = 9000
-		keyed.append([k, m])
-	keyed.sort_custom(func(a, c): return a[0] > c[0])
-	return keyed.map(func(a): return a[1])
+		elif ply >= 0:
+			k = 8000 if m in slot else mini(history.get(m & 4095, 0), 7000)
+		keyed[i] = (k << 20) | m
+	keyed.sort()
+	var out: Array = []
+	out.resize(moves.size())
+	for i in moves.size():
+		out[i] = keyed[moves.size() - 1 - i] & 0xFFFFF
+	return out
 
 
 func _out_of_time() -> bool:
@@ -82,6 +163,9 @@ func _quiesce(alpha: int, beta: int, ply: int) -> int:
 	alpha = maxi(alpha, stand)
 	var us := pos.turn
 	for m in _order(pos.pseudo_moves(true), -1):
+		# A capture that cannot possibly raise alpha is not worth searching.
+		if not (m >> 12) & 15 and stand + VALUE[absi(pos.board[(m >> 6) & 63])] + 200 < alpha:
+			continue
 		pos.make(m)
 		if pos.attacked(pos.kings[0 if us == 1 else 1], -us):
 			pos.unmake()
@@ -94,7 +178,16 @@ func _quiesce(alpha: int, beta: int, ply: int) -> int:
 	return alpha
 
 
-func _search(depth: int, alpha: int, beta: int, ply: int) -> int:
+func _has_pieces() -> bool:
+	for v in pos.board:
+		if v * pos.turn >= ChessPosition.KNIGHT and v * pos.turn <= ChessPosition.QUEEN:
+			return true
+	return false
+
+
+## Negamax with a transposition table, null-move pruning, killer and history
+## ordering, late move reductions and principal variation search.
+func _search(depth: int, alpha: int, beta: int, ply: int, allow_null: bool = true) -> int:
 	if _out_of_time():
 		return 0
 	if pos.halfmove >= 100:
@@ -105,25 +198,69 @@ func _search(depth: int, alpha: int, beta: int, ply: int) -> int:
 	if depth <= 0:
 		return _quiesce(alpha, beta, ply)
 	nodes += 1
+	var key := _key()
+	var entry = table.get(key)
+	var first := -1
+	if entry != null:
+		first = entry[3]
+		if entry[0] >= depth and (entry[2] == EXACT or (entry[2] == LOWER and entry[1] >= beta) or (entry[2] == UPPER and entry[1] <= alpha)):
+			return entry[1]
+	# If passing still fails high, the position is good enough to cut.
+	if allow_null and not check and depth >= 3 and beta < MATE - 100 and _has_pieces() and evaluate() >= beta:
+		var ep := pos.ep
+		pos.turn = -pos.turn
+		pos.ep = -1
+		var s := -_search(depth - 3, -beta, -beta + 1, ply + 1, false)
+		pos.turn = -pos.turn
+		pos.ep = ep
+		if aborted:
+			return 0
+		if s >= beta:
+			return beta
 	var us := pos.turn
 	var best := -INF
-	var any := false
-	for m in _order(pos.pseudo_moves(), -1):
+	var best_move := -1
+	var bound := UPPER
+	var count := 0
+	for m in _order(pos.pseudo_moves(), first, ply):
+		var quiet: bool = pos.board[(m >> 6) & 63] == 0 and not (m >> 12) & 15
 		pos.make(m)
 		if pos.attacked(pos.kings[0 if us == 1 else 1], -us):
 			pos.unmake()
 			continue
-		any = true
-		var score := -_search(depth - 1, -beta, -alpha, ply + 1)
+		count += 1
+		var score := 0
+		if count == 1:
+			score = -_search(depth - 1, -beta, -alpha, ply + 1)
+		else:
+			var reduce := 1 if depth >= 3 and count > 4 and quiet and not check and not pos.in_check() else 0
+			score = -_search(depth - 1 - reduce, -alpha - 1, -alpha, ply + 1)
+			if score > alpha and reduce:
+				score = -_search(depth - 1, -alpha - 1, -alpha, ply + 1)
+			if score > alpha and score < beta:
+				score = -_search(depth - 1, -beta, -alpha, ply + 1)
 		pos.unmake()
 		if aborted:
 			return 0
-		best = maxi(best, score)
-		alpha = maxi(alpha, score)
+		if score > best:
+			best = score
+			best_move = m
+		if score > alpha:
+			alpha = score
+			bound = EXACT
 		if alpha >= beta:
+			bound = LOWER
+			if quiet:
+				var slot: Array = killers.get(ply, [])
+				if m not in slot:
+					slot.push_front(m)
+					killers[ply] = slot.slice(0, 2)
+				history[m & 4095] = history.get(m & 4095, 0) + depth * depth
 			break
-	if not any:
+	if count == 0:
 		return -MATE + ply if check else 0
+	if absi(best) < MATE - 100 and table.size() < 400000:
+		table[key] = [depth, best, bound, best_move]
 	return best
 
 
@@ -143,6 +280,9 @@ func choose(position: ChessPosition, max_depth: int, time_ms: int = 3000,
 	pos = position
 	aborted = false
 	nodes = 0
+	table.clear()
+	killers.clear()
+	history.clear()
 	var moves := pos.legal_moves()
 	var queens := 0
 	for v in pos.board:
@@ -166,7 +306,8 @@ func choose(position: ChessPosition, max_depth: int, time_ms: int = 3000,
 		var iter := {}
 		for m in _order(moves, best_move):
 			# With noise or aggression every move needs a true score.
-			var window := -INF if (noise > 0 or aggression > 0 or advance or pawns) else alpha
+			var margin := noise * 2 + aggression * 2 + absi(advance) * 8 + absi(pawns)
+			var window := -INF if alpha == -INF else alpha - margin
 			pos.make(m)
 			var s := -_search(depth - 1, -INF, -window, 1)
 			if not seen.is_empty() and seen.has(pos.key()):

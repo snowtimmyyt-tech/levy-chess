@@ -97,7 +97,7 @@ static func _add(id: String, path: String, dir: String) -> void:
 ## Search settings for an opponent at difficulty 0..2.
 static func ai_params(id: String, difficulty: int) -> Dictionary:
 	var d: Dictionary = DATA[id]
-	var depth: int = maxi(1, d.depth + [-1, 0, 1][difficulty])
+	var depth: int = maxi(1, d.depth + [-1, 0, 2][difficulty])
 	var noise: int = [d.noise + 80, d.noise, d.noise / 3][difficulty]
 	return {"depth": depth, "noise": noise, "aggression": d.aggression, "advance": d.advance, "pawns": d.pawns, "time": [800, 2200, 4500][difficulty]}
 

@@ -3,30 +3,68 @@ extends RefCounted
 ## Builds original chess piece meshes: lathed profiles plus sculpted details.
 
 const HEIGHTS := [0.0, 0.78, 0.98, 1.12, 0.94, 1.32, 1.46]
+# [radius, height] from the base up. Turned-wood silhouettes with rings.
+const BASE := [[0.0,0.0],[0.36,0.0],[0.375,0.02],[0.375,0.065],[0.35,0.09],[0.31,0.095],[0.315,0.12],[0.30,0.14],[0.25,0.15]]
 const PROFILES := {
-	1: [[0.30,0.0],[0.31,0.08],[0.22,0.14],[0.15,0.22],[0.11,0.45],[0.20,0.49],[0.10,0.53],[0.15,0.60],[0.17,0.67],[0.13,0.74],[0.0,0.79]],
-	2: [[0.34,0.0],[0.35,0.09],[0.26,0.15],[0.22,0.26],[0.24,0.30],[0.0,0.31]],
-	3: [[0.33,0.0],[0.34,0.09],[0.23,0.16],[0.13,0.30],[0.10,0.62],[0.21,0.67],[0.10,0.72],[0.18,0.86],[0.16,0.96],[0.07,1.05],[0.04,1.08],[0.07,1.12],[0.0,1.16]],
-	4: [[0.36,0.0],[0.37,0.10],[0.27,0.17],[0.22,0.28],[0.20,0.62],[0.29,0.68],[0.29,0.82],[0.20,0.82],[0.0,0.80]],
-	5: [[0.37,0.0],[0.38,0.10],[0.27,0.18],[0.14,0.38],[0.11,0.84],[0.24,0.90],[0.12,0.96],[0.17,1.04],[0.25,1.20],[0.12,1.18],[0.08,1.27],[0.0,1.31]],
-	6: [[0.38,0.0],[0.39,0.11],[0.28,0.19],[0.16,0.40],[0.13,0.90],[0.26,0.97],[0.13,1.02],[0.18,1.10],[0.23,1.24],[0.0,1.26]],
+	1: [[0.21,0.18],[0.16,0.23],[0.125,0.31],[0.105,0.42],[0.105,0.45],[0.19,0.465],[0.205,0.49],[0.19,0.515],[0.11,0.53],[0.09,0.55],[0.135,0.575],[0.165,0.62],[0.175,0.665],[0.165,0.71],[0.135,0.755],[0.085,0.782],[0.0,0.793]],
+	2: [[0.27,0.17],[0.285,0.20],[0.275,0.235],[0.235,0.245],[0.24,0.28],[0.22,0.31],[0.0,0.315]],
+	3: [[0.22,0.19],[0.155,0.27],[0.115,0.40],[0.095,0.55],[0.095,0.61],[0.19,0.63],[0.215,0.66],[0.19,0.69],[0.11,0.70],[0.10,0.73],[0.14,0.77],[0.185,0.85],[0.18,0.91],[0.145,0.98],[0.085,1.05],[0.04,1.08],[0.035,1.095],[0.062,1.11],[0.07,1.135],[0.055,1.165],[0.0,1.175]],
+	4: [[0.27,0.18],[0.235,0.22],[0.215,0.32],[0.20,0.52],[0.195,0.60],[0.215,0.63],[0.28,0.66],[0.295,0.69],[0.295,0.84],[0.28,0.855],[0.215,0.855],[0.205,0.82],[0.19,0.805],[0.0,0.80]],
+	5: [[0.26,0.19],[0.17,0.30],[0.125,0.48],[0.10,0.72],[0.095,0.83],[0.20,0.85],[0.235,0.88],[0.20,0.91],[0.125,0.925],[0.12,0.96],[0.165,0.975],[0.165,1.0],[0.13,1.015],[0.15,1.08],[0.20,1.16],[0.25,1.215],[0.235,1.23],[0.17,1.21],[0.12,1.235],[0.09,1.265],[0.05,1.275],[0.06,1.30],[0.045,1.33],[0.0,1.34]],
+	6: [[0.27,0.19],[0.185,0.31],[0.14,0.50],[0.115,0.76],[0.11,0.88],[0.215,0.90],[0.25,0.93],[0.215,0.96],[0.135,0.975],[0.13,1.01],[0.175,1.025],[0.175,1.05],[0.14,1.07],[0.165,1.12],[0.22,1.22],[0.23,1.245],[0.20,1.262],[0.10,1.285],[0.06,1.30],[0.0,1.305]],
 }
 
 static var _cache := {}
 
 
-static func _lathe(profile: Array, segments: int = 28) -> ArrayMesh:
+## Spins a profile round the Y axis. Gentle bends are shaded smoothly; sharp
+## ones keep a crisp edge.
+static func _lathe(profile: Array, segments: int = 56) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
+	var normals: Array = []
 	for i in profile.size() - 1:
+		var d := Vector2(profile[i + 1][0] - profile[i][0], profile[i + 1][1] - profile[i][1])
+		normals.append(Vector2(d.y, -d.x).normalized())
+	for i in profile.size() - 1:
+		var n0: Vector2 = normals[i]
+		var n1: Vector2 = normals[i]
+		if i > 0 and normals[i].dot(normals[i - 1]) > 0.6:
+			n0 = (normals[i] + normals[i - 1]).normalized()
+		if i < normals.size() - 1 and normals[i].dot(normals[i + 1]) > 0.6:
+			n1 = (normals[i] + normals[i + 1]).normalized()
 		for s in segments:
 			var a0 := TAU * s / segments
 			var a1 := TAU * (s + 1) / segments
-			var p := func(j: int, a: float) -> Vector3:
-				return Vector3(cos(a) * profile[j][0], profile[j][1], sin(a) * profile[j][0])
-			for v in [p.call(i, a0), p.call(i, a1), p.call(i + 1, a1), p.call(i, a0), p.call(i + 1, a1), p.call(i + 1, a0)]:
-				st.add_vertex(v)
+			var corners := [[i, n0, a0], [i, n0, a1], [i + 1, n1, a1], [i, n0, a0], [i + 1, n1, a1], [i + 1, n1, a0]]
+			for c in corners:
+				var point: Array = profile[c[0]]
+				st.set_normal(Vector3(cos(c[2]) * c[1].x, c[1].y, sin(c[2]) * c[1].x))
+				st.add_vertex(Vector3(cos(c[2]) * point[0], point[1], sin(c[2]) * point[0]))
+	return st.commit()
+
+
+## Curved battlements round the top of the rook.
+static func _merlons(count: int, inner: float, outer: float, low: float, high: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var point := func(r: float, y: float, a: float) -> Vector3:
+		return Vector3(cos(a) * r, y, sin(a) * r)
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3):
+		for v in [a, b, c, a, c, d]:
+			st.add_vertex(v)
+	for i in count:
+		var start := TAU * i / count
+		var step := TAU / count * 0.62 / 5
+		for k in 5:
+			var a := start + step * k
+			var b := a + step
+			quad.call(point.call(outer, low, a), point.call(outer, low, b), point.call(outer, high, b), point.call(outer, high, a))
+			quad.call(point.call(inner, low, b), point.call(inner, low, a), point.call(inner, high, a), point.call(inner, high, b))
+			quad.call(point.call(outer, high, a), point.call(outer, high, b), point.call(inner, high, b), point.call(inner, high, a))
+		for edge in [start, start + step * 5]:
+			quad.call(point.call(inner, low, edge), point.call(outer, low, edge), point.call(outer, high, edge), point.call(inner, high, edge))
 	st.generate_normals()
 	return st.commit()
 
@@ -140,7 +178,7 @@ static func create(piece: int) -> Node3D:
 			root.set_meta("piece", piece)
 			return root
 	if not _cache.has(t):
-		_cache[t] = _lathe(PROFILES[t])
+		_cache[t] = _lathe(BASE + PROFILES[t])
 	_add(body, _cache[t], mat)
 	var eye_y: float = [0, 0.66, 0.82, 0.90, 0.74, 1.10, 1.17][t]
 	var eye_z: float = [0, 0.165, 0.12, 0.175, 0.285, 0.21, 0.205][t]
@@ -149,29 +187,50 @@ static func create(piece: int) -> Node3D:
 		2:
 			if not _cache.has("horse"):
 				var o := PackedVector2Array()
-				for p in [[-0.22,0.28],[0.18,0.28],[0.14,0.52],[0.36,0.60],[0.38,0.73],[0.20,0.80],[0.10,0.90],[0.09,1.05],[-0.02,0.94],[-0.14,0.90],[-0.25,0.70],[-0.27,0.48]]:
+				for p in [[-0.21,0.30],[0.19,0.30],[0.17,0.38],[0.12,0.46],[0.105,0.55],[0.15,0.60],[0.24,0.60],[0.31,0.575],[0.37,0.59],[0.40,0.65],[0.385,0.71],[0.33,0.75],[0.24,0.79],[0.18,0.85],[0.13,0.92],[0.09,0.96],[0.085,1.06],[0.02,0.975],[-0.05,0.955],[-0.13,0.92],[-0.20,0.85],[-0.25,0.75],[-0.27,0.63],[-0.265,0.50],[-0.245,0.39]]:
 					o.append(Vector2(p[0], p[1]))
-				_cache["horse"] = _extrude(o, 0.26)
+				_cache["horse"] = _extrude(o, 0.17)
 			# Nearly side-on so the horse silhouette reads from the camera.
 			var head := Node3D.new()
 			head.rotation.y = -front * 0.45
 			body.add_child(head)
 			_add(head, _cache["horse"], mat)
+			# Rounded cheeks, a mane of ridges, ears and nostrils give it depth.
 			for side in [-1.0, 1.0]:
-				_add(head, _ball(0.035), glow(Color(1.0, 0.04, 0.02) if color < 0 else Color(0.25, 0.7, 1.0), 3.0), Vector3(0.12, 0.81, 0.135 * side))
+				var cheek := _add(head, _ball(0.12), mat, Vector3(0.02, 0.76, 0.055 * side))
+				cheek.scale = Vector3(1.3, 1.15, 0.65)
+				var neck := _add(head, _ball(0.17), mat, Vector3(-0.06, 0.50, 0.03 * side))
+				neck.scale = Vector3(1.05, 1.7, 0.55)
+				var muzzle := _add(head, _ball(0.075), mat, Vector3(0.29, 0.66, 0.045 * side))
+				muzzle.scale = Vector3(1.35, 0.95, 0.75)
+				_add(head, _lathe([[0.0,0.0],[0.045,0.0],[0.03,0.07],[0.0,0.14]], 12), mat, Vector3(0.03, 0.93, 0.055 * side), Vector3(-0.25 * side, 0, 0.1))
+				_add(head, _ball(0.016), material(-color), Vector3(0.355, 0.665, 0.085 * side))
+			for k in 7:
+				var at := [Vector3(-0.02,0.97,0),Vector3(-0.11,0.94,0),Vector3(-0.18,0.88,0),Vector3(-0.235,0.80,0),Vector3(-0.265,0.70,0),Vector3(-0.27,0.59,0),Vector3(-0.26,0.48,0)]
+				var tuft := _add(head, _ball(0.05), mat, at[k])
+				tuft.scale = Vector3(1.0, 1.35, 0.8)
+			for side in [-1.0, 1.0]:
+				_add(head, _ball(0.03), glow(Color(1.0, 0.04, 0.02) if color < 0 else Color(0.25, 0.7, 1.0), 3.0), Vector3(0.11, 0.82, 0.125 * side))
 		3:
 			_add(body, _box(Vector3(0.03, 0.2, 0.36)), glow(Color(0.7, 0.05, 0.08), 0.8), Vector3(0, 0.95, 0), Vector3(0, 0, 0.6))
 		4:
-			for i in 6:
-				var a := TAU * i / 6
-				_add(body, _box(Vector3(0.14, 0.14, 0.1)), mat, Vector3(cos(a) * 0.23, 0.88, sin(a) * 0.23), Vector3(0, -a + PI / 2, 0))
+			if not _cache.has("merlons"):
+				_cache["merlons"] = _merlons(6, 0.215, 0.29, 0.85, 0.95)
+			_add(body, _cache["merlons"], mat)
 		5:
-			for i in 8:
-				var a := TAU * i / 8
-				_add(body, _ball(0.045), mat, Vector3(cos(a) * 0.24, 1.23, sin(a) * 0.24))
+			if not _cache.has("spike"):
+				_cache["spike"] = _lathe([[0.0,0.0],[0.055,0.0],[0.028,0.08],[0.012,0.13],[0.0,0.135]], 14)
+			for i in 9:
+				var a := TAU * i / 9
+				var out := Vector3(cos(a), 0, sin(a))
+				var spike := _add(body, _cache["spike"], mat, out * 0.215 + Vector3(0, 1.19, 0))
+				spike.quaternion = Quaternion(Vector3.UP, (Vector3.UP * 2.0 + out).normalized())
+				_add(body, _ball(0.028), mat, out * 0.285 + Vector3(0, 1.33, 0))
 		6:
-			_add(body, _box(Vector3(0.07, 0.24, 0.07)), mat, Vector3(0, 1.36, 0))
-			_add(body, _box(Vector3(0.2, 0.07, 0.07)), mat, Vector3(0, 1.38, 0))
+			# Flared cross.
+			_add(body, _ball(0.05), mat, Vector3(0, 1.33, 0))
+			for arm in [[Vector3(0, 1.45, 0), 0.0], [Vector3(-0.07, 1.42, 0), PI / 2], [Vector3(0.07, 1.42, 0), -PI / 2]]:
+				_add(body, _lathe([[0.0,-0.08],[0.022,-0.08],[0.048,0.06],[0.0,0.07]], 4), mat, arm[0], Vector3(0, 0, arm[1]))
 	# Eyes: red for black, pale cold blue for white.
 	var eye_mat := glow(Color(1.0, 0.04, 0.02) if color < 0 else Color(0.25, 0.7, 1.0), 3.0)
 	var eyes: Array = []
