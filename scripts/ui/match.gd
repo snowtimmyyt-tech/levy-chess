@@ -60,6 +60,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	opp = cfg.opponent
+	fx.force_horror = cfg.mode == "chaos"
 	var puzzle: bool = cfg.mode == "puzzle"
 	pos = ChessPosition.new(Puzzles.LIST[cfg.puzzle].fen if puzzle else cfg.get("fen", ChessPosition.START_FEN))
 	if cfg.mode == "chaos":
@@ -240,6 +241,7 @@ func _stop_thread() -> void:
 
 
 func _exit_tree() -> void:
+	fx.force_horror = false
 	_stop_thread()
 	board.interactive = false
 	board.clear_marks()
