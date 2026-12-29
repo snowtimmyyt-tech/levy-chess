@@ -5,13 +5,18 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const BLOOD_AMOUNTS := ["Off", "Some", "Lots", "Everywhere"]
+const BLOOD_MULTIPLIER := [0.0, 1.0, 2.5, 5.0]
+const BLOOD_COLORS := ["Character's own", "Red", "Black", "Green", "Purple", "Blue", "Gold", "Pink"]
+const BLOOD_VALUES := ["", "#8c0003", "#0d0508", "#2f8f12", "#5b148f", "#1240a8", "#b88a0a", "#d4307a"]
 const DEFAULTS := {
 	"resolution": 1, "fullscreen": false, "quality": 2, "vsync": true,
 	"master": 0.8, "music": 0.6, "sfx": 0.8,
-	"shake": true, "horror": true, "blood": true, "mouse_sensitivity": 1.0,
+	"shake": true, "horror": true,
+	"blood_amount": 2, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0,
 }
 
-var data: Dictionary = DEFAULTS.duplicate()
+var data: Dictionary = DEFAULTS.duplicate(true)
 
 
 func _ready() -> void:
@@ -42,7 +47,43 @@ func load_settings() -> void:
 		var v = c.get_value("settings", k, DEFAULTS[k])
 		if typeof(v) == typeof(DEFAULTS[k]):
 			data[k] = v
+	# Older settings files only had blood on/off.
+	if c.get_value("settings", "blood", true) == false and not c.has_section_key("settings", "blood_amount"):
+		data.blood_amount = 0
+	data.blood_amount = clampi(data.blood_amount, 0, BLOOD_AMOUNTS.size() - 1)
+	data.blood_color = clampi(data.blood_color, 0, BLOOD_COLORS.size() - 1)
 	data.resolution = clampi(data.resolution, 0, RESOLUTIONS.size() - 1)
+
+
+## [amount index, colour index] chosen for a character.
+func blood_choice(id: String) -> Array:
+	var own = data.blood_by.get(id)
+	if own is Array and own.size() == 2:
+		return [clampi(own[0], 0, BLOOD_AMOUNTS.size() - 1), clampi(own[1], 0, BLOOD_COLORS.size() - 1)]
+	return [data.blood_amount, data.blood_color]
+
+
+## id "" means everyone, which also clears the per-character choices.
+func set_blood(id: String, amount: int, colour: int) -> void:
+	if id == "":
+		data.blood_amount = amount
+		data.blood_color = colour
+		data.blood_by = {}
+	else:
+		data.blood_by[id] = [amount, colour]
+	save_settings()
+	changed.emit()
+
+
+func blood_multiplier(id: String) -> float:
+	return BLOOD_MULTIPLIER[blood_choice(id)[0]]
+
+
+func blood_colour(id: String) -> Color:
+	var index: int = blood_choice(id)[1]
+	if index > 0:
+		return Color(BLOOD_VALUES[index])
+	return Opponents.DATA[id].blood_color if Opponents.DATA.has(id) else Color(BLOOD_VALUES[1])
 
 
 func save_settings() -> void:

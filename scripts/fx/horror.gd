@@ -7,6 +7,7 @@ var _glitch := 0.0
 var _flash := 0.0
 var _dark := 0.0
 var _scare: Control
+var _drips: Control
 
 const SHADER := """
 shader_type canvas_item;
@@ -42,6 +43,10 @@ func _ready() -> void:
 	_mat.shader.code = SHADER
 	rect.material = _mat
 	add_child(rect)
+	_drips = Control.new()
+	_drips.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_drips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_drips)
 
 
 func glitch(strength: float = 1.0) -> void:
@@ -56,6 +61,30 @@ func flash(strength: float = 0.5) -> void:
 
 func blackout(strength: float = 0.9) -> void:
 	_dark = strength if Settings.value("horror") else 0.0
+
+
+## Blood on the screen itself, only at the higher amounts. Stays at the edges
+## so the board remains readable, then runs down and fades.
+func splatter(colour: Color, power: float) -> void:
+	if power < 2:
+		return
+	var view := _drips.get_viewport_rect().size
+	for i in int(power * 3):
+		var blot := Polygon2D.new()
+		var points := PackedVector2Array()
+		var radius := randf_range(14, 20 + power * 14)
+		for k in 14:
+			points.append(Vector2.from_angle(TAU * k / 14) * radius * randf_range(0.6, 1.25))
+		blot.polygon = points
+		blot.color = Color(colour, 0.85)
+		var x := randf_range(0.0, 0.14) if randf() < 0.5 else randf_range(0.86, 1.0)
+		blot.position = Vector2(x * view.x, randf() * view.y * 0.85)
+		_drips.add_child(blot)
+		var t := blot.create_tween().set_parallel()
+		t.tween_property(blot, "position:y", blot.position.y + randf_range(30, 160), 2.6)
+		t.tween_property(blot, "scale", Vector2(0.8, 1.7), 2.6)
+		t.tween_property(blot, "modulate:a", 0.0, 1.2).set_delay(1.4)
+		t.chain().tween_callback(blot.queue_free)
 
 
 func jumpscare(opponent: String) -> void:

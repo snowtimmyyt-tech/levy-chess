@@ -342,17 +342,20 @@ func _eye_lasers(at: Vector2) -> void:
 
 
 func _blood(at: Vector2) -> void:
-	if not Settings.value("blood"):
+	var power: float = Settings.blood_multiplier(opponent)
+	if power <= 0:
 		return
 	Audio.play("splat")
-	for i in 30:
+	var colour: Color = Settings.blood_colour(opponent)
+	fx.splatter(colour, power)
+	for i in int(30 * power):
 		var drop := CylinderMesh.new()
 		drop.top_radius = randf_range(0.03, 0.16)
 		drop.bottom_radius = drop.top_radius
 		drop.height = 0.008
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(randf_range(0.3, 0.6), 0.0, 0.01)
-		var p := at + Vector2.from_angle(randf() * TAU) * randf_range(0.0, 1.4)
+		mat.albedo_color = colour.lightened(randf_range(0.0, 0.15))
+		var p := at + Vector2.from_angle(randf() * TAU) * randf_range(0.0, 0.8 + power * 0.35)
 		_mesh(drop, mat).position = Vector3(p.x, 0.015, p.y)
 
 

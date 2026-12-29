@@ -114,6 +114,8 @@ func _run() -> void:
 		await press(pair[0])
 		check("screen " + pair[1], main.screen.name == pair[1])
 		await shot("02_" + pair[1])
+		if pair[1] == "settings":
+			check("settings fit on screen", main.screen.find_children("*", "PanelContainer", true, false)[0].size.y <= 900)
 		await press("Back")
 
 	# Every Challenge button selects its opponent and loads it into the match.
@@ -217,11 +219,26 @@ func _run() -> void:
 	main.goto("match", {"mode": "classic", "opponent": "gambit", "difficulty": 0, "color": -1, "fen": "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1"})
 	gm = main.screen
 	check("hand capture completes", await until(func(): return gm.history.size() == 1 and not gm.busy))
-	settings.set_value("blood", false)
+	settings.set_blood("", 0, 0)
 	gm.board.clear_blood()
 	gm.board.blood(Vector3.ZERO)
 	check("blood can be turned off", gm.board._gore.get_child_count() == 0)
-	settings.set_value("blood", true)
+	settings.set_blood("", 1, 0)
+	gm.board.blood(Vector3.ZERO)
+	var some: int = gm.board._gore.get_child_count()
+	gm.board.clear_blood()
+	settings.set_blood("", 3, 0)
+	settings.set_blood("cat", 1, 3)
+	gm.board.blood(Vector3.ZERO)
+	check("'Everywhere' is much bloodier than 'Some'", gm.board._gore.get_child_count() >= some * 4)
+	check("one character can differ", settings.blood_choice("cat") == [1, 3] and settings.blood_choice("gambit") == [3, 0])
+	check("chosen colour is used", settings.blood_colour("cat").g > settings.blood_colour("cat").r)
+	var again: Node = load("res://scripts/core/settings_manager.gd").new()
+	again.load_settings()
+	check("blood choices are saved", again.blood_choice("cat") == [1, 3] and again.data.blood_amount == 3)
+	again.free()
+	settings.set_blood("", 2, 0)
+	check("'All characters' resets everyone", settings.blood_choice("cat") == [2, 0])
 	# Deleting the board ends the game without touching the record.
 	var before_delete: int = save.stats.played
 	main.goto("match", {"mode": "classic", "opponent": "gambit", "difficulty": 0, "color": 1})

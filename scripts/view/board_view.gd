@@ -4,6 +4,7 @@ extends Node3D
 ## sync() rebuilds the pieces from it after every animation.
 
 signal square_clicked(sq: int)
+signal splashed(colour: Color, power: float)
 
 var pieces := {} # square -> Node3D
 var camera: Camera3D
@@ -23,6 +24,7 @@ var _check_sq := -1
 var _mated_sq := -1
 var hunter := 0 # colour whose captures are done by the opponent's hand and eyes
 var hunter_color := Color(0.8, 0.1, 0.1)
+var blood_id := "" # whose blood settings apply
 var _gore: Node3D
 
 
@@ -192,33 +194,48 @@ func burst(at: Vector3, color: Color, amount: int = 40) -> void:
 	get_tree().create_timer(1.4).timeout.connect(p.queue_free)
 
 
-## Spray plus stains that stay on the board for the rest of the match.
+## Spray, pools and stains that stay on the board for the rest of the match.
 func blood(at: Vector3) -> void:
-	if not Settings.value("blood"):
+	var power: float = Settings.blood_multiplier(blood_id)
+	if power <= 0:
 		return
-	Audio.play("splat", randf_range(0.85, 1.15))
-	burst(at, Color(0.55, 0.0, 0.01), 160)
+	var colour: Color = Settings.blood_colour(blood_id)
 	var quality: int = Settings.value("quality")
-	for i in [14, 28, 44][quality]:
-		var drop := CylinderMesh.new()
-		var far: bool = i < 3
-		drop.top_radius = randf_range(0.22, 0.36) if far else randf_range(0.03, 0.13)
-		drop.bottom_radius = drop.top_radius
-		drop.height = 0.006
-		drop.radial_segments = 10
+	Audio.play("splat", randf_range(0.85, 1.15))
+	if power > 2:
+		Audio.play("splat", randf_range(0.6, 0.8))
+	burst(at, colour, int(160 * power))
+	# A few shades of one shared disc keeps hundreds of stains cheap.
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.006
+	disc.radial_segments = 10
+	var shades: Array = []
+	for shade in [-0.25, 0.0, 0.2]:
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(randf_range(0.25, 0.5), 0.0, 0.01)
+		mat.albedo_color = colour.darkened(-shade) if shade < 0 else colour.lightened(shade * 0.4)
 		mat.roughness = 0.1
-		var reach := randf_range(0.0, 0.4) if far else randf_range(0.2, 2.2)
+		shades.append(mat)
+	var count := int([14, 28, 44][quality] * power)
+	for i in count:
+		var pool: bool = i < 3 * power
+		var radius := randf_range(0.2, 0.42) if pool else randf_range(0.03, 0.13)
+		var reach := randf_range(0.0, 0.3 * power) if pool else randf_range(0.2, 1.4 + power * 0.8)
 		var p := at + Vector3(reach, 0, 0).rotated(Vector3.UP, randf() * TAU)
 		p.x = clampf(p.x, -4.4, 4.4)
 		p.z = clampf(p.z, -4.4, 4.4)
-		p.y = 0.005 + randf() * 0.008
-		_mesh(_gore, drop, mat).position = p
-	while _gore.get_child_count() > 400:
+		p.y = 0.005 + randf() * 0.01
+		var stain := _mesh(_gore, disc, shades[randi() % 3])
+		stain.position = p
+		stain.scale = Vector3(radius, 1, radius * randf_range(0.6, 1.0))
+		stain.rotation.y = randf() * TAU
+	var limit: int = [300, 800, 1500][quality]
+	while _gore.get_child_count() > limit:
 		var old := _gore.get_child(0)
 		_gore.remove_child(old)
 		old.queue_free()
+	splashed.emit(colour, power)
 
 
 func clear_blood() -> void:

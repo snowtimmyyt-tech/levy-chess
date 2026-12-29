@@ -35,7 +35,8 @@ between encounters (Boss Battles: 10). The queen trigger fires once per match.
 
 ## Gore and tantrums
 Captures splash blood that stays on the board; the opponent's captures come with eye beams and a crushing
-hand. Turn blood off in Settings. Mr. Gambit has a small chance each turn, after move 5, of deleting the
+hand. In Settings you can set the amount (Off, Some, Lots, Everywhere) and colour, for all characters or for
+each one. Custom characters can give a default with `"blood_color": "#2f8f12"`. Mr. Gambit has a small chance each turn, after move 5, of deleting the
 board: the game ends and counts for nobody.
 
 ## Your own opponents

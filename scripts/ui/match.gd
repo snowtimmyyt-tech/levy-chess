@@ -94,6 +94,7 @@ func _ready() -> void:
 	board.clear_blood()
 	board.hunter = -human if cfg.mode != "puzzle" else 0
 	board.hunter_color = Opponents.DATA[opp].color
+	board.blood_id = opp
 	board.sync(pos)
 	board.square_clicked.connect(_on_square)
 	Audio.music("music_game")

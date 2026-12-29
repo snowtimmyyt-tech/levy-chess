@@ -72,6 +72,7 @@ static func _add(id: String, path: String, dir: String) -> void:
 	var d := {
 		"name": str(raw.get("name", id.capitalize())), "title": str(raw.get("title", "")), "bio": str(raw.get("bio", "")),
 		"color": Color.from_string(str(raw.get("color", "")), Color(0.6, 0.1, 0.15)),
+		"blood_color": Color.from_string(str(raw.get("blood_color", "")), Color("#8c0003")),
 		"level": int(_number(raw, "level", 3, 1, 5)), "depth": int(_number(raw, "depth", 3, 1, 4)),
 		"noise": int(_number(raw, "noise", 20, 0, 300)), "aggression": int(_number(raw, "aggression", 0, 0, 100)),
 		"attack": str(raw.get("attack", "grid")),

@@ -29,6 +29,7 @@ func _ready() -> void:
 	add_child(board)
 	fx = HorrorFX.new()
 	add_child(fx)
+	board.splashed.connect(fx.splatter)
 	ui = CanvasLayer.new()
 	ui.layer = 2
 	add_child(ui)
@@ -110,7 +111,7 @@ func _option(parent: Node, caption: String, items: Array, selected: int, action:
 	l.custom_minimum_size.x = 210
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var o := OptionButton.new()
-	o.custom_minimum_size = Vector2(240, 40)
+	o.custom_minimum_size = Vector2(240, 34)
 	for i in items:
 		o.add_item(i)
 	o.select(selected)
@@ -220,9 +221,10 @@ func _settings_widgets(v: VBoxContainer) -> void:
 	_option(v, "Resolution", Settings.RESOLUTIONS.map(func(r): return "%d x %d" % [r.x, r.y]), Settings.value("resolution"), func(i): Settings.set_value("resolution", i))
 	_option(v, "Display", ["Windowed", "Fullscreen"], int(Settings.value("fullscreen")), func(i): Settings.set_value("fullscreen", i == 1))
 	_option(v, "Graphics quality", ["Low", "Medium", "High"], Settings.value("quality"), func(i): Settings.set_value("quality", i))
-	for s in [["VSync", "vsync"], ["Camera shake", "shake"], ["Horror effects", "horror"], ["Blood", "blood"]]:
+	for s in [["VSync", "vsync"], ["Camera shake", "shake"], ["Horror effects", "horror"]]:
 		var key: String = s[1]
 		_option(v, s[0], ["Off", "On"], int(Settings.value(key)), func(i): Settings.set_value(key, i == 1))
+	_blood_widgets(v)
 	for s in [["Master volume", "master", 0.0, 1.0], ["Music volume", "music", 0.0, 1.0], ["Sound effects", "sfx", 0.0, 1.0], ["Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0]]:
 		var row := UIKit.hbox(v, 16)
 		var l := UIKit.label(row, s[0], 19, UIKit.INK, false)
@@ -238,8 +240,31 @@ func _settings_widgets(v: VBoxContainer) -> void:
 		row.add_child(h)
 
 
+## Blood amount and colour, for everyone or for one character.
+func _blood_widgets(v: VBoxContainer) -> void:
+	var ids: Array = [""] + Opponents.ORDER
+	var names: Array = ["All characters"] + Opponents.ORDER.map(func(i): return Opponents.DATA[i].name)
+	var pick := {"id": ""}
+	var boxes := {}
+	var show_choice := func():
+		var choice: Array = Settings.blood_choice(pick.id)
+		boxes.amount.select(choice[0])
+		boxes.colour.select(choice[1])
+	_option(v, "Blood settings for", names, 0, func(i):
+		pick.id = ids[i]
+		show_choice.call()).name = "blood_for"
+	var start: Array = Settings.blood_choice("")
+	boxes.amount = _option(v, "Blood amount", Settings.BLOOD_AMOUNTS, start[0], func(i):
+		Settings.set_blood(pick.id, i, boxes.colour.selected))
+	boxes.colour = _option(v, "Blood colour", Settings.BLOOD_COLORS, start[1], func(i):
+		Settings.set_blood(pick.id, boxes.amount.selected, i))
+	boxes.amount.name = "blood_amount"
+	boxes.colour.name = "blood_colour"
+
+
 func _screen_settings() -> void:
 	var v := _centre_column("Settings")
+	v.add_theme_constant_override("separation", 3)
 	_settings_widgets(v)
 	UIKit.button(v, "Back", goto.bind("menu"), 466)
 
@@ -250,7 +275,7 @@ func _settings_overlay() -> void:
 		return
 	overlay = UIKit.full_center(root)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	var v := UIKit.vbox(UIKit.panel(overlay), 10)
+	var v := UIKit.vbox(UIKit.panel(overlay), 3)
 	UIKit.title(v, "Settings", 34)
 	_settings_widgets(v)
 	UIKit.button(v, "Done", func():
