@@ -1,0 +1,36 @@
+# Testing report (28 December 2026)
+
+Run on Linux with Godot 4.3 and software rendering.
+
+```
+godot --headless -s tests/test_chess.gd          # 20 checks, 0 failures
+godot -s tests/test_game.gd -- shots=some/dir    # 56 checks, 0 failures (needs a display)
+```
+
+| Item | Result | How |
+|---|---|---|
+| Legal moves | Pass | Move counts match published perft values in 5 positions |
+| AI | Pass | Finds mate in 1; two self-play games, every move legal |
+| Move grading | Pass | A queen given away is graded Blunder |
+| Puzzles | Pass | All 6 verified as forced mates and solved through the game |
+| Menus, opponent selection, board | Pass | Button handlers triggered; screenshots inspected |
+| Making moves, undo, promotion, hint | Pass | Driven through the board's click signal |
+| Laser encounters | Pass | All 5 patterns hit an idle player and were survived by a dodging bot |
+| Victory, defeat, rematch | Pass | Real checkmates played |
+| Settings and progress saving | Pass | Written and read back |
+| Exported game data | Pass | The .exe's embedded pack loaded and ran under Linux Godot without script errors |
+
+## Not tested
+- No human has played it: balance, difficulty feel and laser fairness need your judgement.
+- Sound was generated but not listened to.
+- Real GPU, fullscreen, resolution changes, VSync and frame rate.
+- Actual mouse and keyboard input (tests call the handlers directly).
+- The .exe could not be run here (Wine fails to start). `.github/workflows/windows-smoke.yml`
+  launches it headless on a Windows runner; see the Actions tab. That checks startup only, not graphics.
+
+## Known limitations
+- The engine is shallow (about 2 to 5 plies plus captures). Grades are estimates and can disagree
+  with strong engines, and Hard is beatable by a good club player.
+- "Hanging piece" and "Brilliant" detection use simple exchange counting.
+- Characters and pieces are stylised models built from simple shapes.
+- The .exe has the default Godot file icon and is unsigned.

@@ -1,0 +1,22 @@
+name: Windows smoke test
+on:
+  push:
+    paths: ['build/EvilChess-windows.zip', '.github/workflows/windows-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and launch the .exe
+        shell: pwsh
+        run: |
+          Expand-Archive build/EvilChess-windows.zip -DestinationPath run
+          $p = Start-Process run/EvilChess.exe -ArgumentList '--headless','--quit-after','300','--log-file',"$PWD/game.log" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'timed out' }
+          Get-Content game.log
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+          if (Select-String -Path game.log -Pattern 'SCRIPT ERROR|Failed loading resource') { throw 'errors in log' }
+          Write-Host 'EvilChess.exe started and exited cleanly'

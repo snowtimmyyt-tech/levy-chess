@@ -1,0 +1,612 @@
+class_name MatchScreen
+extends Control
+## Runs one game or puzzle: turns, AI thread, grading, reactions, encounters.
+
+signal leave(where: String, config: Dictionary)
+
+const HUMAN_ENCOUNTER_COOLDOWN := 6
+const UNDOS := {"classic": 3, "training": 9999, "survival": 0, "boss": 0, "puzzle": 9999}
+const LESSONS := [
+	"Fight for the centre. Pawns on e4/d4 (or e5/d5) give your pieces room.",
+	"Develop knights and bishops before moving the same piece twice.",
+	"Castle early. A king in the middle is what the lasers dream about.",
+	"Before every move ask: what can my opponent capture afterwards?",
+	"A knight is worth about 3 pawns, a bishop 3, a rook 5, a queen 9.",
+	"Forks, pins and skewers win material. Look for two targets on one line.",
+	"In the endgame your king is a fighting piece. Bring it forward.",
+]
+
+var cfg: Dictionary
+var board: BoardView
+var fx: HorrorFX
+var pos: ChessPosition
+var human := 1
+var opp := "grandmaster"
+var keys: Array = []
+var history: Array = [] # {san, move, grade}
+var grades := {}
+var busy := true
+var over := false
+var undos := 0
+var selected := -1
+var encounter: LaserEncounter
+var encounters_run := 0
+var since_encounter := HUMAN_ENCOUNTER_COOLDOWN
+var queen_triggered := false
+var result := 0
+var _thread: Thread
+var _ai: ChessAI
+var _generation := 0
+var _started := 0
+var _portrait: SubViewportContainer
+var _character: Character
+var _speech: Label
+var _status: Label
+var _grade: Label
+var _moves: RichTextLabel
+var _undo: Button
+var _hint: Button
+var _dialog: Control
+var _side: Control
+
+
+func _init(config: Dictionary, board_view: BoardView, horror: HorrorFX) -> void:
+	cfg = config
+	board = board_view
+	fx = horror
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	opp = cfg.opponent
+	var puzzle: bool = cfg.mode == "puzzle"
+	pos = ChessPosition.new(Puzzles.LIST[cfg.puzzle].fen if puzzle else cfg.get("fen", ChessPosition.START_FEN))
+	human = pos.turn if puzzle else cfg.get("color", 1)
+	keys = [pos.key()]
+	undos = UNDOS[cfg.mode]
+	_started = Time.get_ticks_msec()
+	_build_hud()
+	board.menu_mode = false
+	board.visible = true
+	board.flipped = human < 0
+	board.yaw = 0.0
+	board.sync(pos)
+	board.square_clicked.connect(_on_square)
+	Audio.music("music_game")
+	fx.glitch(0.7)
+	if puzzle:
+		var pz: Dictionary = Puzzles.LIST[cfg.puzzle]
+		_say("%s\n%s to move: mate in %d." % [pz.name, "White" if human > 0 else "Black", pz.mate])
+	else:
+		_react("idle", "intro")
+		Audio.play("voice_" + opp)
+	_next_turn()
+
+
+func _build_hud() -> void:
+	_side = UIKit.panel(self)
+	_side.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	_side.offset_left = -440
+	_side.offset_right = -16
+	_side.offset_top = 16
+	_side.offset_bottom = -16
+	var v := UIKit.vbox(_side, 8)
+	var d: Dictionary = Opponents.DATA[opp]
+	UIKit.title(v, d.name, 30)
+	var mode_name: String = {"classic": "Classic Horror Chess", "training": "Training", "survival": "Survival - stage %d" % (cfg.get("stage", 0) + 1), "boss": "Boss Battle", "puzzle": "Puzzle"}[cfg.mode]
+	UIKit.label(v, "%s  •  %s" % [mode_name, Opponents.DIFFICULTY[cfg.difficulty]], 15, Color(0.7, 0.55, 0.55))
+	_portrait = Character.portrait(opp, Vector2i(400, 270))
+	v.add_child(_portrait)
+	_character = _portrait.get_meta("character")
+	_speech = UIKit.label(v, "", 19, Color(1, 0.8, 0.75))
+	_speech.custom_minimum_size.y = 56
+	_grade = UIKit.label(v, "", 26)
+	_status = UIKit.label(v, "", 17, Color(0.75, 0.75, 0.8))
+	_moves = RichTextLabel.new()
+	_moves.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_moves.scroll_following = true
+	_moves.bbcode_enabled = true
+	_moves.add_theme_font_size_override("normal_font_size", 17)
+	v.add_child(_moves)
+	var row := UIKit.hbox(v, 8)
+	_undo = UIKit.button(row, "Undo", undo, 128)
+	_hint = UIKit.button(row, "Hint", hint, 128)
+	_hint.visible = cfg.mode in ["training", "puzzle"]
+	UIKit.button(row, "Restart", func(): leave.emit("match", cfg), 128)
+	UIKit.button(v, "Menu", _pause, 400)
+	if cfg.mode == "training":
+		var box := UIKit.panel(self)
+		box.position = Vector2(16, 16)
+		var t := UIKit.label(box, "LESSON (click for another)\n" + LESSONS[randi() % LESSONS.size()], 16)
+		t.custom_minimum_size.x = 230
+		box.gui_input.connect(func(e):
+			if e is InputEventMouseButton and e.pressed:
+				t.text = "LESSON\n" + LESSONS[randi() % LESSONS.size()])
+
+
+func _say(text: String) -> void:
+	_speech.text = text
+
+
+func _react(mood: String, line: String) -> void:
+	_character.set_mood(mood)
+	_say("“%s”" % Opponents.DATA[opp].lines[line])
+
+
+func _refresh() -> void:
+	var text := ""
+	for i in history.size():
+		var h: Dictionary = history[i]
+		if i % 2 == 0:
+			text += "\n%d.  " % (i / 2 + 1)
+		text += h.san + ("" if h.grade == "" else " [color=#%s]%s[/color]" % [_grade_color(h.grade).to_html(false), _symbol(h.grade)]) + "     "
+	_moves.text = text.strip_edges()
+	_undo.disabled = over or busy or undos <= 0 or history.size() < 2
+	_undo.text = "Undo" if undos > 100 or undos <= 0 else "Undo (%d)" % undos
+	_hint.disabled = over or busy
+
+
+func _grade_color(g: String) -> Color:
+	return {"Brilliant": Color(0.2, 0.95, 0.95), "Best": Color(0.4, 0.95, 0.4), "Excellent": Color(0.6, 0.9, 0.4),
+		"Good": Color(0.75, 0.85, 0.65), "Inaccuracy": Color(1, 0.85, 0.25), "Mistake": Color(1, 0.55, 0.15), "Blunder": Color(1, 0.18, 0.18)}[g]
+
+
+func _symbol(g: String) -> String:
+	return {"Brilliant": "!!", "Best": "★", "Excellent": "!", "Good": "✓", "Inaccuracy": "?!", "Mistake": "?", "Blunder": "??"}[g]
+
+
+# ---- turn flow --------------------------------------------------------------
+
+## Returns "" while the game continues.
+func outcome() -> String:
+	if pos.legal_moves().is_empty():
+		return "checkmate" if pos.in_check() else "stalemate"
+	if pos.halfmove >= 100:
+		return "fifty-move rule"
+	if keys.count(pos.key()) >= 3:
+		return "threefold repetition"
+	if pos.insufficient_material():
+		return "insufficient material"
+	return ""
+
+
+func _next_turn() -> void:
+	var o := outcome()
+	if o != "":
+		_end_game(0 if o != "checkmate" else (-1 if pos.turn == human else 1), o)
+		return
+	if pos.turn == human:
+		busy = false
+		board.interactive = true
+		_status.text = "Your move" + ("  —  CHECK!" if pos.in_check() else "")
+		_refresh()
+	else:
+		busy = true
+		board.interactive = false
+		_status.text = "%s is thinking…" % Opponents.DATA[opp].name
+		_refresh()
+		_think()
+
+
+func _think() -> void:
+	var p := Opponents.ai_params(opp, cfg.difficulty)
+	var copy := pos.copy()
+	var seen := {}
+	for k in keys:
+		seen[k] = true
+	_run(func():
+		return _ai.choose(copy, p.depth, p.time, p.noise, p.aggression, seen), _on_ai_move)
+
+
+## Runs a search on a worker thread and hands the result back on the main thread.
+func _run(work: Callable, done: Callable) -> void:
+	_stop_thread()
+	_ai = ChessAI.new()
+	_generation += 1
+	var gen := _generation
+	_thread = Thread.new()
+	_thread.start(func():
+		var r = work.call()
+		_deliver.call_deferred(gen, done, r))
+
+
+func _deliver(gen: int, done: Callable, r) -> void:
+	if gen != _generation or not is_inside_tree():
+		return
+	_thread.wait_to_finish()
+	_thread = null
+	done.call(r)
+
+
+func _stop_thread() -> void:
+	_generation += 1
+	if _thread:
+		_ai.cancel = true
+		_thread.wait_to_finish()
+		_thread = null
+
+
+func _exit_tree() -> void:
+	_stop_thread()
+	board.interactive = false
+	board.clear_marks()
+	if board.square_clicked.is_connected(_on_square):
+		board.square_clicked.disconnect(_on_square)
+	if is_instance_valid(encounter):
+		encounter.queue_free()
+		board.visible = true
+
+
+func _on_square(sq: int) -> void:
+	if busy or over or pos.turn != human or _dialog:
+		return
+	if selected >= 0:
+		var options := pos.legal_moves().filter(func(m): return ChessPosition.m_from(m) == selected and ChessPosition.m_to(m) == sq)
+		if options.size() > 1:
+			_promotion_dialog(options)
+			return
+		if options.size() == 1:
+			play(options[0])
+			return
+	board.clear_marks()
+	selected = -1
+	if pos.board[sq] * human > 0:
+		selected = sq
+		Audio.play("click", 1.3, -8)
+		board.mark(sq, Color(1, 0.9, 0.2, 0.45))
+		for m in pos.legal_moves():
+			if ChessPosition.m_from(m) == sq:
+				var to := ChessPosition.m_to(m)
+				if pos.board[to] != 0:
+					board.mark(to, Color(1, 0.1, 0.1, 0.55))
+				else:
+					board.mark(to, Color(0.05, 0.05, 0.05, 0.5), true)
+
+
+func _promotion_dialog(options: Array) -> void:
+	_dialog = UIKit.full_center(self)
+	var v := UIKit.vbox(UIKit.panel(_dialog))
+	UIKit.title(v, "Promote to", 30)
+	var names := {5: "Queen", 4: "Rook", 3: "Bishop", 2: "Knight"}
+	for m in options:
+		UIKit.button(v, names[ChessPosition.m_promo(m)], func():
+			_close_dialog()
+			play(m))
+
+
+func _close_dialog() -> void:
+	if _dialog:
+		_dialog.queue_free()
+		_dialog = null
+
+
+## Applies a legal move: notation, animation, then the real state.
+func _apply(m: int) -> Dictionary:
+	var info := {"victim": absi(pos.board[ChessPosition.m_to(m)]), "san": pos.san(m)}
+	busy = true
+	board.interactive = false
+	selected = -1
+	_refresh()
+	await board.animate(pos, m)
+	if not is_inside_tree():
+		return info
+	pos.make(m)
+	keys.append(pos.key())
+	history.append({"san": info.san, "move": m, "grade": ""})
+	board.sync(pos)
+	if pos.in_check():
+		Audio.play("check")
+		fx.glitch(0.4)
+	_refresh()
+	return info
+
+
+func play(m: int) -> void:
+	if busy or over or m not in pos.legal_moves():
+		return
+	_grade.text = ""
+	if cfg.mode == "puzzle":
+		_play_puzzle(m)
+		return
+	var before := pos.copy()
+	var info: Dictionary = await _apply(m)
+	if not is_inside_tree():
+		return
+	since_encounter += 1
+	_status.text = "Analysing your move…"
+	var depth := 3
+	_run(func(): return MoveEvaluator.analyse(before, m, _ai, depth), _on_analysis.bind(info, before))
+
+
+func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition) -> void:
+	var g: String = a.grade
+	history.back().grade = g
+	grades[g] = grades.get(g, 0) + 1
+	_grade.text = "%s  %s" % [g, _symbol(g)]
+	_grade.add_theme_color_override("font_color", _grade_color(g))
+	if cfg.mode == "training" and a.loss > 25:
+		_grade.text += "\nBetter was " + before.san(a.best_move)
+	if g == "Brilliant":
+		Audio.play("brilliant")
+	elif g == "Blunder":
+		Audio.play("blunder")
+	var mate := outcome() == "checkmate"
+	if not mate:
+		if info.victim == ChessPosition.QUEEN:
+			_react("drama", "queen")
+			fx.glitch(1.0)
+		elif a.hanging >= 200:
+			_react("threat", "hang")
+			fx.flash(0.25)
+		elif pos.in_check():
+			_react("check", "check")
+		elif g in ["Brilliant", "Best", "Excellent", "Good"]:
+			_react("impressed", "good")
+		else:
+			_react("laugh" if opp != "executioner" else "angry", "bad")
+		if _character.mood != "impressed":
+			Audio.play("voice_" + opp, 1.0, -6)
+	_refresh()
+	if outcome() == "" and cfg.mode != "training":
+		var reason := ""
+		if cfg.mode == "boss":
+			if history.size() >= 11 and encounters_run == 0:
+				reason = "boss"
+			elif since_encounter >= HUMAN_ENCOUNTER_COOLDOWN and (pos.in_check() or info.victim == ChessPosition.QUEEN):
+				reason = "boss"
+		elif g == "Blunder" and since_encounter >= HUMAN_ENCOUNTER_COOLDOWN:
+			reason = "blunder"
+		if reason != "":
+			await _encounter()
+			if over or not is_inside_tree():
+				return
+	_next_turn()
+
+
+func _on_ai_move(r: Dictionary) -> void:
+	var info: Dictionary = await _apply(r.move)
+	if not is_inside_tree():
+		return
+	if info.victim == ChessPosition.QUEEN:
+		_react("win", "hang")
+	elif pos.in_check():
+		_react("angry", "check")
+	# Losing the queen triggers one encounter per match.
+	if info.victim == ChessPosition.QUEEN and not queen_triggered and outcome() == "" and cfg.mode not in ["training", "puzzle"]:
+		queen_triggered = true
+		await _encounter()
+		if over or not is_inside_tree():
+			return
+	_next_turn()
+
+
+func _encounter() -> void:
+	busy = true
+	board.interactive = false
+	encounters_run += 1
+	since_encounter = 0
+	_status.text = "Something is coming…"
+	_refresh()
+	fx.blackout(1.0)
+	fx.glitch(1.0)
+	Audio.silence()
+	await get_tree().create_timer(0.9).timeout
+	if not is_inside_tree():
+		return
+	visible = false
+	board.visible = false
+	encounter = LaserEncounter.new(opp, fx)
+	encounter.position = Vector3(60, 0, 0)
+	get_parent().add_child(encounter)
+	var survived: bool = await encounter.finished
+	if not is_inside_tree():
+		return
+	encounter.queue_free()
+	encounter = null
+	visible = true
+	board.visible = true
+	board.camera.current = true
+	fx.blackout(0.8)
+	Audio.music("music_game")
+	if survived:
+		_react("angry", "bad")
+		_status.text = "You escaped the lasers."
+	elif cfg.mode in ["boss", "survival"]:
+		_end_game(-1, "struck down by the lasers")
+	else:
+		undos = 0
+		_react("win", "win")
+		_say("Struck! Your undo is gone for this match.")
+
+
+# ---- puzzles ----------------------------------------------------------------
+
+func _puzzle_left() -> int:
+	return Puzzles.LIST[cfg.puzzle].mate - (history.size() + 1) / 2
+
+
+func _play_puzzle(m: int) -> void:
+	var correct := Puzzles.move_mates(pos, m, _puzzle_left())
+	await _apply(m)
+	if not is_inside_tree():
+		return
+	if not correct:
+		_grade.text = "Not the way. Try again."
+		_grade.add_theme_color_override("font_color", UIKit.RED)
+		_character.set_mood("laugh")
+		Audio.play("blunder")
+		await get_tree().create_timer(1.1).timeout
+		if is_inside_tree() and history.size() % 2 == 1:
+			_pop()
+			_next_turn()
+		return
+	_grade.text = "Correct"
+	_grade.add_theme_color_override("font_color", _grade_color("Best"))
+	if outcome() == "checkmate":
+		_end_game(1, "checkmate")
+		return
+	var replies := pos.legal_moves()
+	await get_tree().create_timer(0.4).timeout
+	if not is_inside_tree():
+		return
+	await _apply(replies[randi() % replies.size()])
+	if is_inside_tree():
+		_next_turn()
+
+
+func hint() -> void:
+	if busy or over:
+		return
+	var copy := pos.copy()
+	busy = true
+	board.interactive = false
+	_refresh()
+	var work: Callable
+	if cfg.mode == "puzzle":
+		var n := _puzzle_left()
+		work = func():
+			for m in copy.legal_moves():
+				if Puzzles.move_mates(copy, m, n):
+					return {"move": m}
+			return {"move": -1}
+		_say(Puzzles.LIST[cfg.puzzle].hint)
+	else:
+		work = func(): return _ai.choose(copy, 3, 2000)
+	_run(work, func(r):
+		busy = false
+		board.interactive = true
+		board.clear_marks()
+		selected = -1
+		if r.move >= 0:
+			board.mark(ChessPosition.m_from(r.move), Color(0.2, 0.7, 1, 0.6))
+			board.mark(ChessPosition.m_to(r.move), Color(0.2, 0.7, 1, 0.6))
+			_status.text = "Hint: " + pos.san(r.move)
+		_refresh())
+
+
+func _pop() -> void:
+	pos.unmake()
+	keys.pop_back()
+	history.pop_back()
+	board.sync(pos)
+
+
+## Takes back to your previous turn.
+func undo() -> void:
+	if busy or over or undos <= 0 or history.is_empty() or pos.turn != human:
+		return
+	if history.size() < 2:
+		return
+	undos -= 1
+	_pop()
+	_pop()
+	board.clear_marks()
+	selected = -1
+	_grade.text = ""
+	_character.set_mood("laugh")
+	_next_turn()
+
+
+# ---- pause and results ------------------------------------------------------
+
+func _pause() -> void:
+	if _dialog or over:
+		return
+	_dialog = UIKit.full_center(self)
+	var v := UIKit.vbox(UIKit.panel(_dialog))
+	UIKit.title(v, "Paused", 34)
+	UIKit.button(v, "Resume", _close_dialog)
+	UIKit.button(v, "Settings", func(): leave.emit("settings_overlay", cfg))
+	UIKit.button(v, "Main Menu", func(): leave.emit("menu", cfg))
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_cancel") and not over and not is_instance_valid(encounter):
+		if _dialog:
+			_close_dialog()
+		else:
+			_pause()
+
+
+func _end_game(res: int, why: String) -> void:
+	if over:
+		return
+	over = true
+	busy = true
+	result = res
+	board.interactive = false
+	_close_dialog()
+	_refresh()
+	_status.text = why.capitalize()
+	Audio.silence()
+	if cfg.mode == "puzzle":
+		if res > 0 and cfg.puzzle not in Save.stats.solved:
+			Save.stats.solved.append(cfg.puzzle)
+			Save.write()
+	elif cfg.mode != "training":
+		Save.record(res, opp, Opponents.score(opp, cfg.difficulty))
+		if cfg.mode == "survival" and res > 0:
+			Save.stats.best_survival = maxi(Save.stats.best_survival, cfg.stage + 1)
+			Save.write()
+	if res > 0:
+		_react("lose", "lose")
+		Audio.play("win")
+		for i in 6:
+			board.burst(Vector3(randf_range(-3, 3), 0.5, randf_range(-3, 3)), Color(1, 0.8, 0.2), 50)
+	elif res < 0:
+		_react("win", "win")
+		fx.blackout(1.0)
+		await get_tree().create_timer(0.8).timeout # dramatic silence
+		if not is_inside_tree():
+			return
+		fx.jumpscare(opp)
+		Audio.play("lose")
+		board.shake = 0.5
+	await get_tree().create_timer(1.8).timeout
+	if is_inside_tree():
+		_show_results(why)
+
+
+func _show_results(why: String) -> void:
+	var holder := UIKit.full_center(self)
+	holder.name = "Results"
+	var v := UIKit.vbox(UIKit.panel(holder), 8)
+	v.custom_minimum_size.x = 520
+	var puzzle: bool = cfg.mode == "puzzle"
+	UIKit.title(v, "VICTORY" if result > 0 else ("DEFEAT" if result < 0 else "DRAW"), 64)
+	UIKit.label(v, why.capitalize(), 20)
+	var pic := Character.portrait(opp, Vector2i(520, 250))
+	v.add_child(pic)
+	var c: Character = pic.get_meta("character")
+	c.set_mood("lose" if result > 0 else ("win" if result < 0 else "idle"), 999)
+	if not puzzle:
+		UIKit.label(v, "“%s”" % Opponents.DATA[opp].lines["lose" if result > 0 else ("win" if result < 0 else "intro")], 19)
+		var secs := (Time.get_ticks_msec() - _started) / 1000
+		UIKit.label(v, "Moves %d   •   Time %d:%02d   •   Laser encounters %d" % [(history.size() + 1) / 2, secs / 60, secs % 60, encounters_run], 17)
+		var parts: Array = []
+		for g in MoveEvaluator.GRADES:
+			if grades.has(g):
+				parts.append("%s %d" % [g, grades[g]])
+		UIKit.label(v, ",  ".join(parts), 16, Color(0.8, 0.7, 0.7))
+		var s: Dictionary = Save.stats
+		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of 5 beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.size()], 15, Color(0.7, 0.6, 0.6))
+	var next := cfg.duplicate()
+	if cfg.mode == "survival" and result >= 0:
+		if result > 0:
+			next.stage = cfg.stage + 1
+			next.opponent = ["cat", "watcher", "grandmaster", "nightmare", "executioner"][next.stage % 5]
+			next.difficulty = mini(2, cfg.difficulty + (1 if next.stage % 5 == 0 else 0))
+		UIKit.button(v, "Next Opponent" if result > 0 else "Replay Stage", func(): leave.emit("match", next), 520)
+	elif puzzle and cfg.puzzle + 1 < Puzzles.LIST.size() and result > 0:
+		next.puzzle += 1
+		UIKit.button(v, "Next Puzzle", func(): leave.emit("match", next), 520)
+	else:
+		if cfg.mode == "survival":
+			next.stage = 0
+			next.opponent = "cat"
+			next.difficulty = cfg.get("base_difficulty", 1)
+		UIKit.button(v, "Retry" if result < 0 else "Play Again", func(): leave.emit("match", next), 520)
+	var row := UIKit.hbox(v)
+	UIKit.button(row, "Puzzle List" if puzzle else "Change Opponent", func(): leave.emit("puzzles" if puzzle else "opponents", cfg), 255)
+	UIKit.button(row, "Main Menu", func(): leave.emit("menu", cfg), 255)
