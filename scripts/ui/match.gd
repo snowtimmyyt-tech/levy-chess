@@ -101,6 +101,12 @@ func _build_hud() -> void:
 	_character = _portrait.get_meta("character")
 	_speech = UIKit.label(v, "", 19, Color(1, 0.8, 0.75))
 	_speech.custom_minimum_size.y = 56
+	var bubble := StyleBoxFlat.new()
+	bubble.bg_color = Color(0.96, 0.94, 0.9)
+	bubble.set_corner_radius_all(16)
+	bubble.set_content_margin_all(10)
+	_speech.add_theme_stylebox_override("normal", bubble)
+	_speech.add_theme_color_override("font_color", Color(0.12, 0.05, 0.07))
 	_grade = UIKit.label(v, "", 26)
 	_status = UIKit.label(v, "", 17, Color(0.75, 0.75, 0.8))
 	_moves = RichTextLabel.new()

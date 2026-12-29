@@ -34,5 +34,5 @@ godot -s tests/test_game.gd -- shots=some/dir    # 56 checks, 0 failures (needs 
 - The engine is shallow (about 2 to 5 plies plus captures). Grades are estimates and can disagree
   with strong engines, and Hard is beatable by a good club player.
 - "Hanging piece" and "Brilliant" detection use simple exchange counting.
-- Characters and pieces are stylised models built from simple shapes.
+- Opponents are flat 2D portraits with expressions; pieces are stylised models built from simple shapes.
 - The .exe has the default Godot file icon and is unsigned.
