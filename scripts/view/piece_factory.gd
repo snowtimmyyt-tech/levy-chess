@@ -55,15 +55,34 @@ static func _extrude(outline: PackedVector2Array, depth: float) -> ArrayMesh:
 
 
 static func material(color: int) -> StandardMaterial3D:
-	var k := "mat%d" % color
+	var style: int = Settings.value("piece_style")
+	var white := color > 0
+	var own := Color.from_string(Settings.value("white_color" if white else "black_color"), Color.GRAY)
+	var k := "mat%d/%d/%s" % [color, style, own.to_html() if style == 4 else ""]
 	if not _cache.has(k):
 		var m := StandardMaterial3D.new()
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.albedo_color = Color(0.8, 0.74, 0.62) if color > 0 else Color(0.11, 0.07, 0.09)
-		m.roughness = 0.35 if color > 0 else 0.22
-		m.metallic = 0.05 if color > 0 else 0.5
+		m.albedo_color = Color(0.8, 0.74, 0.62) if white else Color(0.11, 0.07, 0.09)
+		m.roughness = 0.35 if white else 0.22
+		m.metallic = 0.05 if white else 0.5
 		m.rim_enabled = true
 		m.rim = 0.5
+		match style:
+			1: # glass
+				m.albedo_color = Color(0.75, 0.92, 1.0, 0.55) if white else Color(0.45, 0.05, 0.12, 0.65)
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+				m.roughness = 0.05
+			2: # neon
+				m.albedo_color = Color(0.1, 0.8, 0.9) if white else Color(0.9, 0.05, 0.6)
+				m.emission_enabled = true
+				m.emission = m.albedo_color
+				m.emission_energy_multiplier = 0.7
+			3: # gold and silver
+				m.albedo_color = Color(0.95, 0.72, 0.22) if white else Color(0.45, 0.47, 0.52)
+				m.metallic = 0.9
+				m.roughness = 0.25
+			4:
+				m.albedo_color = own
 		_cache[k] = m
 	return _cache[k]
 
@@ -112,6 +131,14 @@ static func create(piece: int) -> Node3D:
 	var body := Node3D.new()
 	body.name = "body"
 	root.add_child(body)
+	var set_name: String = Settings.value("piece_set")
+	if set_name != "":
+		var custom := CustomAssets.piece_node(set_name, piece, HEIGHTS[t])
+		if custom:
+			body.add_child(custom)
+			root.set_meta("eyes", [])
+			root.set_meta("piece", piece)
+			return root
 	if not _cache.has(t):
 		_cache[t] = _lathe(PROFILES[t])
 	_add(body, _cache[t], mat)

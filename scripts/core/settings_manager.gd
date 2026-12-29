@@ -15,7 +15,8 @@ const DEFAULTS := {
 	"shake": true, "horror": true,
 	"voices": true, "voice_volume": 1.0, "cheats": false,
 	"horror_mode": false, "jumpscares": true, "show_moves": true, "show_grades": true,
-	"coords": true, "board_theme": 0, "camera_view": 0, "speed": 1,
+	"coords": true, "board_theme": 0, "board_picture": "", "board_light": "#d9c9a3", "board_dark": "#4a2b63",
+	"piece_style": 0, "piece_set": "", "white_color": "#e8e0c8", "black_color": "#3b0d12", "camera_view": 0, "speed": 1,
 	"blood_amount": 2, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0,
 }
 
@@ -60,7 +61,8 @@ func load_settings() -> void:
 		data.blood_amount = 0
 	data.blood_amount = clampi(data.blood_amount, 0, BLOOD_AMOUNTS.size() - 1)
 	data.blood_color = clampi(data.blood_color, 0, BLOOD_COLORS.size() - 1)
-	data.board_theme = clampi(data.board_theme, 0, 3)
+	data.board_theme = clampi(data.board_theme, 0, 6)
+	data.piece_style = clampi(data.piece_style, 0, 4)
 	data.camera_view = clampi(data.camera_view, 0, 1)
 	data.speed = clampi(data.speed, 0, 2)
 	data.resolution = clampi(data.resolution, 0, RESOLUTIONS.size() - 1)

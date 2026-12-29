@@ -84,6 +84,16 @@ Settings → Horror → Horror MODE: darker red fog, dimmer flickering lights, a
 blackout, whisper or jumpscare while you think. Jumpscares can be turned off separately.
 Other settings: board colour, camera view, piece speed, board letters, legal move dots, move grades, voice volume.
 
+## Custom boards and pieces
+**Settings → Style**
+- Board: six colour sets, your own two colours, or your own picture (square pictures work best, rank 8 at the top).
+- Pieces: Classic, Glass, Neon, Gold and silver, or your own colours.
+- Your own shapes: choose a piece, then a PNG, JPG, WebP (transparent background) or `.glb` model. Pieces you
+  do not replace keep the built-in shape.
+
+Whole sets can also be dropped into `pieces/<set name>/` next to the .exe, with files named
+`white_pawn.png`, `black_king.glb` and so on; board pictures go in `boards/`. Use only art you made or may use.
+
 ## About the reference recording
 The development plan mentions a gameplay recording. It was not attached, so the layout follows the
 plan's written description (dark interface, green-and-white board, portraits, laser encounter,

@@ -268,13 +268,13 @@ func _settings_widgets(box: VBoxContainer) -> void:
 	_toggle(sound, "Voices", "voices")
 	_slider(sound, "Voice volume", "voice_volume", 0.0, 1.0)
 	var game := _tab(tabs, "Game")
-	_choice(game, "Board colour", "board_theme", ["Green", "Wood", "Blue", "Blood and bone"])
 	_choice(game, "Camera view", "camera_view", ["Angled", "Top down"])
 	_choice(game, "Piece speed", "speed", ["Slow", "Normal", "Fast"])
 	_toggle(game, "Board letters", "coords")
 	_toggle(game, "Show legal moves", "show_moves")
 	_toggle(game, "Move grades", "show_grades")
 	_slider(game, "Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0)
+	_style_widgets(_tab(tabs, "Style"))
 	var horror := _tab(tabs, "Horror")
 	_toggle(horror, "Horror MODE", "horror_mode").name = "horror_mode"
 	_toggle(horror, "Horror effects", "horror")
@@ -285,6 +285,100 @@ func _settings_widgets(box: VBoxContainer) -> void:
 	_toggle(cheats, "Cheat mode", "cheats").name = "cheat_mode"
 	var about := UIKit.label(cheats, "On: opponents lose their abilities and YOU get them. There is also a Cheats button inside every game. Games with cheats are not saved to your record.", 16)
 	about.custom_minimum_size.x = 466
+
+
+## Custom boards and pieces.
+func _style_widgets(v: VBoxContainer) -> void:
+	v.add_theme_constant_override("separation", 3)
+	var note := Label.new()
+	var themes := ["Green", "Wood", "Blue", "Blood and bone", "Purple night", "Ice", "My colours"]
+	var board_pick := _option(v, "Board colours", themes, Settings.value("board_theme"), func(i): Settings.set_value("board_theme", i))
+	_colour(v, "My light squares", "board_light", board_pick, "board_theme", 6)
+	_colour(v, "My dark squares", "board_dark", board_pick, "board_theme", 6)
+	var pictures: Array = [""] + CustomAssets.boards().keys()
+	var picture := _option(v, "Board picture", pictures.map(func(n): return "None" if n == "" else n),
+		maxi(0, pictures.find(Settings.value("board_picture"))), func(_i): pass)
+	picture.item_selected.connect(func(i): Settings.set_value("board_picture", "" if i == 0 else picture.get_item_text(i)))
+	UIKit.button(v, "Choose a board picture…", func():
+		_pick_file(["*.png, *.jpg, *.jpeg, *.webp ; Pictures"], func(path):
+			var saved := CustomAssets.import_file(path, "user://boards", path.get_file().get_basename())
+			if saved == "":
+				note.text = "That picture could not be read."
+				return
+			var name := saved.get_file().get_basename()
+			Settings.set_value("board_picture", name)
+			for i in picture.item_count:
+				if picture.get_item_text(i) == name:
+					picture.select(i)
+					return
+			picture.add_item(name)
+			picture.select(picture.item_count - 1)), 466)
+	var styles := ["Classic", "Glass", "Neon", "Gold and silver", "My colours"]
+	var piece_pick := _option(v, "Piece colours", styles, Settings.value("piece_style"), func(i): Settings.set_value("piece_style", i))
+	_colour(v, "My white pieces", "white_color", piece_pick, "piece_style", 4)
+	_colour(v, "My black pieces", "black_color", piece_pick, "piece_style", 4)
+	var sets: Array = [""] + CustomAssets.piece_sets().keys()
+	var set_pick := _option(v, "Piece shapes", sets.map(func(n): return "Built-in" if n == "" else n),
+		maxi(0, sets.find(Settings.value("piece_set"))), func(_i): pass)
+	set_pick.item_selected.connect(func(i): Settings.set_value("piece_set", "" if i == 0 else set_pick.get_item_text(i)))
+	var slots: Array = []
+	for side in CustomAssets.SIDES:
+		for piece in CustomAssets.PIECES:
+			slots.append("%s %s" % [side.capitalize(), piece])
+	var slot := _option(v, "Replace one piece", slots, 0, func(_i): pass)
+	UIKit.button(v, "Choose its picture or 3D model…", func():
+		_pick_file(["*.png, *.jpg, *.jpeg, *.webp, *.glb ; Pictures and models"], func(path):
+			var set_name: String = Settings.value("piece_set") if Settings.value("piece_set") != "" else CustomAssets.MY_SET
+			var file: String = slots[slot.selected].to_lower().replace(" ", "_")
+			var folder: String = CustomAssets.piece_sets().get(set_name, "user://pieces/" + set_name)
+			if CustomAssets.import_file(path, folder, file) == "":
+				note.text = "That file could not be read."
+				return
+			note.text = slots[slot.selected] + " replaced."
+			Settings.set_value("piece_set", "")
+			Settings.set_value("piece_set", set_name)
+			for i in set_pick.item_count:
+				if set_pick.get_item_text(i) == set_name:
+					set_pick.select(i)
+					return
+			set_pick.add_item(set_name)
+			set_pick.select(set_pick.item_count - 1)), 466)
+	UIKit.button(v, "Open my files folder", func():
+		for folder in ["user://boards", "user://pieces"]:
+			DirAccess.make_dir_recursive_absolute(folder)
+		OS.shell_open(ProjectSettings.globalize_path("user://")), 466)
+	note.add_theme_font_size_override("font_size", 14)
+	v.add_child(note)
+
+
+## A colour picker that also switches its list to "My colours".
+func _colour(v: VBoxContainer, caption: String, key: String, list: OptionButton, list_key: String, own: int) -> void:
+	var row := UIKit.hbox(v, 16)
+	var l := UIKit.label(row, caption, 19, UIKit.INK, false)
+	l.custom_minimum_size.x = 210
+	var c := ColorPickerButton.new()
+	c.color = Color.from_string(Settings.value(key), Color.WHITE)
+	c.edit_alpha = false
+	c.custom_minimum_size = Vector2(240, 32)
+	c.color_changed.connect(func(colour):
+		list.select(own)
+		Settings.data[list_key] = own
+		Settings.set_value(key, "#" + colour.to_html(false)))
+	row.add_child(c)
+
+
+func _pick_file(filters: Array, chosen_file: Callable) -> void:
+	var d := FileDialog.new()
+	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	d.access = FileDialog.ACCESS_FILESYSTEM
+	d.filters = PackedStringArray(filters)
+	d.use_native_dialog = true
+	d.file_selected.connect(chosen_file)
+	d.visibility_changed.connect(func():
+		if not d.visible:
+			d.queue_free.call_deferred())
+	root.add_child(d)
+	d.popup_centered(Vector2i(900, 600))
 
 
 ## Blood amount and colour, for everyone or for one character.

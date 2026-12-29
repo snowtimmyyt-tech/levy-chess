@@ -27,7 +27,10 @@ var _light_tile: StandardMaterial3D
 var _coords: Array = []
 var _back: DirectionalLight3D
 const THEMES := [[Color(0.16, 0.36, 0.2), Color(0.72, 0.74, 0.62)], [Color(0.33, 0.17, 0.08), Color(0.78, 0.62, 0.42)],
-	[Color(0.12, 0.22, 0.42), Color(0.62, 0.7, 0.8)], [Color(0.2, 0.02, 0.04), Color(0.55, 0.52, 0.5)]]
+	[Color(0.12, 0.22, 0.42), Color(0.62, 0.7, 0.8)], [Color(0.2, 0.02, 0.04), Color(0.55, 0.52, 0.5)],
+	[Color(0.16, 0.05, 0.28), Color(0.55, 0.45, 0.7)], [Color(0.25, 0.48, 0.6), Color(0.85, 0.93, 0.96)]]
+var _picture: MeshInstance3D
+var _look := ""
 var hunter := 0 # colour whose captures are done by the opponent's hand and eyes
 var hunter_color := Color(0.8, 0.1, 0.1)
 var blood_id := "" # whose blood settings apply
@@ -105,7 +108,23 @@ func _ready() -> void:
 
 ## Board colours, coordinates and horror-mode lighting.
 func apply_look() -> void:
-	var theme: Array = THEMES[Settings.value("board_theme")]
+	var index: int = Settings.value("board_theme")
+	var theme: Array = THEMES[index] if index < THEMES.size() else [
+		Color.from_string(Settings.value("board_dark"), Color.BLACK), Color.from_string(Settings.value("board_light"), Color.WHITE)]
+	var tex: Texture2D = null
+	var path: String = CustomAssets.boards().get(Settings.value("board_picture"), "")
+	if path != "":
+		tex = CustomAssets.texture(path)
+	if _picture == null:
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(8, 8)
+		var mat := StandardMaterial3D.new()
+		mat.roughness = 0.6
+		_picture = _mesh(self, plane, mat)
+		_picture.position.y = 0.002
+	_picture.visible = tex != null
+	_picture.material_override.albedo_texture = tex
+	_rebuild_pieces()
 	_dark_tile.albedo_color = theme[0]
 	_light_tile.albedo_color = theme[1]
 	for l in _coords:
@@ -117,6 +136,23 @@ func apply_look() -> void:
 
 func set_quality(q: int) -> void:
 	_sun.shadow_enabled = q >= 1
+
+
+## Redraws the pieces when their look changes. A move in progress is left
+## alone: sync() redraws everything when it lands.
+func _rebuild_pieces() -> void:
+	var look := str([Settings.value("piece_style"), Settings.value("piece_set"), Settings.value("white_color"), Settings.value("black_color")])
+	if look == _look or (_anim and _anim.is_running()):
+		return
+	_look = look
+	for sq in pieces.keys():
+		var old: Node3D = pieces[sq]
+		var fresh := PieceFactory.create(old.get_meta("piece"))
+		fresh.position = old.position
+		_piece_root.remove_child(old)
+		old.queue_free()
+		_piece_root.add_child(fresh)
+		pieces[sq] = fresh
 
 
 func _mesh(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:

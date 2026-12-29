@@ -278,12 +278,12 @@ func _run() -> void:
 	await wait(0.4)
 	tabs = main.screen.find_child("tabs", true, false)
 	var titles: Array = tabs.get_children().map(func(c): return str(c.name))
-	check("settings tabs", titles == ["Video", "Sound", "Game", "Horror", "Cheats"])
+	check("settings tabs", titles == ["Video", "Sound", "Game", "Style", "Horror", "Cheats"])
 	for i in titles.size():
 		tabs.current_tab = i
 		await shot("17_tab_" + titles[i])
 		check(titles[i] + " tab fits", main.screen.find_children("*", "PanelContainer", true, false)[0].size.y <= 900)
-	tabs.current_tab = 4
+	tabs.current_tab = 5
 	await shot("15_cheats_tab")
 	settings.set_value("cheats", true)
 	var audio := root.get_node("Audio")
@@ -384,6 +384,53 @@ func _run() -> void:
 	check("horror mode survives its events", not la.over)
 	for k in ["horror_mode", "board_theme", "camera_view", "coords", "show_moves"]:
 		settings.set_value(k, settings.DEFAULTS[k])
+
+	# Custom boards and pieces: colours, a picture, and imported files.
+	main.goto("match", {"mode": "classic", "opponent": "cat", "difficulty": 0, "color": 1})
+	var st = main.screen
+	await until(func(): return not st.busy)
+	settings.set_value("piece_style", 4)
+	settings.set_value("white_color", "#00ff00")
+	var mesh: MeshInstance3D = st.board.pieces[8].get_node("body").get_child(0)
+	check("own piece colour shows at once", mesh.material_override.albedo_color.g > 0.99 and mesh.material_override.albedo_color.r < 0.01)
+	for style in [1, 2, 3]:
+		settings.set_value("piece_style", style)
+	await shot("20_gold_pieces")
+	settings.set_value("board_theme", 6)
+	settings.set_value("board_dark", "#ff0000")
+	check("own board colour", st.board._dark_tile.albedo_color.is_equal_approx(Color.RED))
+	var art := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	art.fill(Color(0.1, 0.4, 0.9))
+	art.save_png("user://art.png")
+	var source := ProjectSettings.globalize_path("user://art.png")
+	check("board picture imports", CustomAssets.import_file(source, "user://boards", "test_board") != "")
+	settings.set_value("board_picture", "test_board")
+	check("board picture shows", st.board._picture.visible)
+	check("piece picture imports", CustomAssets.import_file(source, "user://pieces/test_set", "white_pawn") != "")
+	# A real .glb model, exported by the engine itself.
+	var model := MeshInstance3D.new()
+	model.mesh = BoxMesh.new()
+	model.mesh.size = Vector3(3, 9, 3)
+	var doc := GLTFDocument.new()
+	var gs := GLTFState.new()
+	doc.append_from_scene(model, gs)
+	doc.write_to_filesystem(gs, "user://model.glb")
+	model.free()
+	check("3D model imports", CustomAssets.import_file(ProjectSettings.globalize_path("user://model.glb"), "user://pieces/test_set", "white_king") != "")
+	settings.set_value("piece_set", "test_set")
+	check("picture piece is used", st.board.pieces[8].get_node("body").get_child(0) is Sprite3D)
+	var king: Node3D = st.board.pieces[4].get_node("body").get_child(0)
+	check("model piece is used and fits", not (king is MeshInstance3D) and king.scale.y * 9.0 <= 1.47)
+	check("missing pieces stay built-in", st.board.pieces[1].get_node("body").get_child(0) is MeshInstance3D)
+	await move(st, "e4")
+	check("game plays with custom set", await until(func(): return st.history.size() == 2 and not st.busy))
+	await shot("21_custom_set")
+	check("bad file is refused", CustomAssets.import_file("/nope.txt", "user://boards", "x") == "")
+	for k in ["piece_style", "white_color", "board_theme", "board_dark", "board_picture", "piece_set"]:
+		settings.set_value(k, settings.DEFAULTS[k])
+	for f2 in ["user://art.png", "user://model.glb", "user://boards/test_board.png", "user://pieces/test_set/white_pawn.png", "user://pieces/test_set/white_king.glb", "user://pieces/test_set"]:
+		DirAccess.remove_absolute(f2)
+	CustomAssets.forget()
 
 	# Classic match: real clicks, grading, AI reply, undo.
 	main.goto("match", {"mode": "classic", "opponent": "grandmaster", "difficulty": 0, "color": 1})
