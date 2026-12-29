@@ -25,5 +25,7 @@
     "check": "Close.",
     "win": "The snow takes you.",
     "lose": "You survived the winter."
-  }
+  },
+  "speech_pitch": 0.75,
+  "speech_rate": 0.85
 }

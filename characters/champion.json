@@ -24,5 +24,7 @@
     "check": "Fine.",
     "win": "As expected.",
     "lose": "Well. That was worth getting up for."
-  }
+  },
+  "speech_pitch": 1.0,
+  "speech_rate": 0.9
 }

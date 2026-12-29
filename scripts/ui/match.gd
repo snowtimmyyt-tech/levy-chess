@@ -44,6 +44,11 @@ var delete_chance := 0.005  # Mr. Gambit, per turn after move 5
 var blunder_chance := BLUNDER_CHANCE
 var blunder_encounters := 0
 var deleted := false
+var cheated := false       # this game does not count
+var cheat_tool := ""       # "illegal" or "zap" while choosing squares
+var double_armed := false
+var pending_san := ""
+var _cheat_bar: Control
 var illegal_chance := 0.08  # Mr. Gambit cheats, per turn
 var double_chance := 0.07
 var cheat_after := 6        # plies before he dares
@@ -97,6 +102,8 @@ func _ready() -> void:
 	board.blood_id = opp
 	board.sync(pos)
 	board.square_clicked.connect(_on_square)
+	Settings.changed.connect(_cheats_changed)
+	_cheats_changed()
 	Audio.music("music_game")
 	fx.glitch(0.7)
 	if puzzle:
@@ -104,7 +111,7 @@ func _ready() -> void:
 		_say("%s\n%s to move: mate in %d." % [pz.name, "White" if human > 0 else "Black", pz.mate])
 	else:
 		_react("idle", "intro")
-		Audio.voice(opp)
+		_grunt()
 	_next_turn()
 
 
@@ -167,6 +174,13 @@ func _build_hud() -> void:
 
 func _say(text: String) -> void:
 	_speech.text = text
+	Audio.speak(text, opp)
+
+
+## Big on-screen warning, also read out.
+func _announce(text: String) -> void:
+	_banner.text = text
+	Audio.speak(text, "", false)
 
 
 func _react(mood: String, line: String) -> void:
@@ -212,6 +226,12 @@ func outcome() -> String:
 
 
 func _next_turn() -> void:
+	# Cheat mode switched on during an all-queen phase: it ends at your turn.
+	if _cheats_on() and ascended > 0 and pos.turn == human:
+		ascended = 0
+		pos.descend(-human, originals)
+		originals.clear()
+		board.sync(pos)
 	var o := outcome()
 	if o != "":
 		_end_game(0 if o != "checkmate" else (-1 if pos.turn == human else 1), o)
@@ -281,6 +301,12 @@ func _exit_tree() -> void:
 func _on_square(sq: int) -> void:
 	if busy or over or pos.turn != human or _dialog:
 		return
+	if cheat_tool == "zap":
+		zap(sq)
+		return
+	if cheat_tool == "illegal" and selected >= 0 and pos.board[sq] * human <= 0:
+		illegal_move(selected, sq)
+		return
 	if selected >= 0:
 		var options := pos.legal_moves().filter(func(m): return ChessPosition.m_from(m) == selected and ChessPosition.m_to(m) == sq)
 		if options.size() > 1:
@@ -341,7 +367,10 @@ func _apply(m: int) -> Dictionary:
 			originals.erase(to)
 	pos.make(m)
 	keys.append(pos.key())
-	history.append({"san": info.san, "move": m, "grade": ""})
+	history.append({"san": pending_san + info.san, "move": m, "grade": ""})
+	if pending_san != "":
+		pending_san = ""
+		undo_floor = history.size()
 	board.sync(pos)
 	if pos.in_check():
 		Audio.play("check")
@@ -357,6 +386,8 @@ func play(m: int) -> void:
 	if cfg.mode == "puzzle":
 		_play_puzzle(m)
 		return
+	if double_armed and await _first_of_two(m):
+		return
 	var before := pos.copy()
 	var info: Dictionary = await _apply(m)
 	if not is_inside_tree():
@@ -367,12 +398,12 @@ func play(m: int) -> void:
 		if pos.in_check():
 			broke = true
 			charge = -1
-			_banner.text = "CHARGE BROKEN!"
+			_announce("CHARGE BROKEN!")
 			Audio.play("brilliant")
 			fx.glitch(0.6)
 		else:
 			charge -= 1
-			_banner.text = "" if charge == 0 else "ASCENSION CHARGING — give check NOW to break it"
+			_announce("" if charge == 0 else "ASCENSION CHARGING — give check NOW to break it")
 	_status.text = "Analysing your move…"
 	var depth := 3
 	if ascended > 0:
@@ -407,11 +438,11 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition, broke:
 		else:
 			_react("laugh" if opp != "executioner" else "angry", "bad")
 		if _character.mood != "impressed":
-			Audio.voice(opp, -6)
+			_grunt(-6)
 	if broke:
 		_react("drama", "ascend_break")
 	_refresh()
-	if outcome() == "" and cfg.mode != "training" and not broke:
+	if outcome() == "" and cfg.mode != "training" and not broke and not _cheats_on():
 		var reason := ""
 		if cfg.mode == "boss":
 			if history.size() >= 11 and encounters_run == 0:
@@ -431,7 +462,7 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition, broke:
 func _on_ai_move(r: Dictionary) -> void:
 	var move: int = r.move
 	var cheat := ""
-	if opp == "gambit" and cfg.mode not in ["training", "puzzle"] and cheats_left > 0 and history.size() >= cheat_after:
+	if opp == "gambit" and not _cheats_on() and cfg.mode not in ["training", "puzzle"] and cheats_left > 0 and history.size() >= cheat_after:
 		var roll := randf()
 		if roll < illegal_chance:
 			var illegal := _illegal_move()
@@ -456,15 +487,15 @@ func _on_ai_move(r: Dictionary) -> void:
 	elif pos.in_check():
 		_react("angry", "check")
 	# Losing the queen triggers one encounter per match.
-	if info.victim == ChessPosition.QUEEN and not queen_triggered and outcome() == "" and cfg.mode not in ["training", "puzzle"]:
+	if info.victim == ChessPosition.QUEEN and not _cheats_on() and not queen_triggered and outcome() == "" and cfg.mode not in ["training", "puzzle"]:
 		queen_triggered = true
 		await _encounter()
 		if over or not is_inside_tree():
 			return
-	if opp == "gambit" and cfg.mode not in ["training", "puzzle"] and history.size() >= 10 and outcome() == "" and randf() < delete_chance:
+	if opp == "gambit" and not _cheats_on() and cfg.mode not in ["training", "puzzle"] and history.size() >= 10 and outcome() == "" and randf() < delete_chance:
 		_delete_board()
 		return
-	if cfg.mode == "boss":
+	if cfg.mode == "boss" and not _cheats_on():
 		await _boss_turn_end()
 		if not is_inside_tree():
 			return
@@ -475,11 +506,11 @@ func _on_ai_move(r: Dictionary) -> void:
 
 func _caught(banner: String, line: String) -> void:
 	cheats_left -= 1
-	_banner.text = banner
 	_say(line)
+	_announce(banner)
 	_character.set_mood("laugh")
 	fx.glitch(1.0)
-	Audio.voice(opp)
+	_grunt()
 	_refresh()
 
 
@@ -517,7 +548,8 @@ func _second_move() -> void:
 	var best := -1
 	var best_score := -ChessAI.INF
 	for m in pos.legal_moves():
-		if pos.board[ChessPosition.m_to(m)] != 0:
+		# A different piece, so two moves really are two pieces' worth.
+		if pos.board[ChessPosition.m_to(m)] != 0 or ChessPosition.m_from(m) == ChessPosition.m_to(history.back().move):
 			continue
 		pos.make(m)
 		var playable := not pos.legal_moves().is_empty()
@@ -563,7 +595,7 @@ func _boss_turn_end() -> void:
 			keys = [pos.key()]
 			board.sync(pos)
 			Audio.play("glitch")
-			_banner.text = "The crowns crumble. His army returns to normal."
+			_announce("The crowns crumble. His army returns to normal.")
 		else:
 			_banner.text = "ALL QUEENS — survive %d more of his moves" % ascended
 	elif charge == 0:
@@ -572,7 +604,7 @@ func _boss_turn_end() -> void:
 		charge = ASCEND_WARNING
 		ascend_used = true
 		_react("threat", "ascend")
-		_banner.text = "ASCENSION CHARGING — check the boss within %d moves to break it" % charge
+		_announce("ASCENSION CHARGING — check the boss within %d moves to break it" % charge)
 		Audio.play("charge", 0.6)
 		fx.glitch(1.0)
 		fx.flash(0.3)
@@ -588,7 +620,7 @@ func transform_boss() -> void:
 	busy = true
 	charge = -1
 	_refresh()
-	_banner.text = "ASCENSION!"
+	_announce("ASCENSION!")
 	Audio.silence()
 	fx.blackout(1.0)
 	Audio.play("charge", 0.5)
@@ -607,7 +639,7 @@ func transform_boss() -> void:
 	Audio.play("jumpscare", 0.7, -6)
 	Audio.music("music_laser")
 	_react("win", "ascend")
-	_banner.text = "ALL QUEENS — survive %d of his moves" % ascended
+	_announce("ALL QUEENS — survive %d of his moves" % ascended)
 	await get_tree().create_timer(0.6).timeout
 
 
@@ -619,9 +651,11 @@ func _encounter() -> void:
 	_status.text = "Something is coming…"
 	_refresh()
 	_react("threat", "laser")
-	Audio.voice(opp)
+	_grunt()
 	for i in 3: # warning pulses
 		_banner.text = "⚠  LASER ATTACK INCOMING  ⚠" if i % 2 == 0 else "⚠  GET READY  ⚠"
+		if i == 0:
+			Audio.speak("Laser attack incoming", "", false)
 		Audio.play("charge", 1.0 + i * 0.25, -4)
 		fx.flash(0.35)
 		board.shake = 0.15
@@ -675,7 +709,7 @@ func _delete_board() -> void:
 	_say("“That's it. I'm DELETING the board!”")
 	_status.text = "Board deleted"
 	Audio.silence()
-	Audio.voice(opp)
+	_grunt()
 	await get_tree().create_timer(0.8).timeout
 	if not is_inside_tree():
 		return
@@ -686,6 +720,196 @@ func _delete_board() -> void:
 	await get_tree().create_timer(1.6).timeout
 	if is_inside_tree():
 		_show_results("the board was deleted, so nobody wins")
+
+
+# ---- cheat mode: the player gets the abilities ------------------------------
+
+func _cheats_on() -> bool:
+	return Settings.value("cheats") and cfg.mode != "puzzle"
+
+
+func _grunt(db: float = 0.0) -> void:
+	if not Settings.value("voices"):
+		Audio.voice(opp, db)
+
+
+func _cheats_changed() -> void:
+	if not _cheats_on():
+		cheat_tool = ""
+		double_armed = false
+		if _cheat_bar:
+			_cheat_bar.queue_free()
+			_cheat_bar = null
+		return
+	charge = -1
+	_banner.text = ""
+	if _cheat_bar:
+		return
+	_cheat_bar = UIKit.panel(self)
+	_cheat_bar.position = Vector2(16, 320)
+	var v := UIKit.vbox(_cheat_bar, 6)
+	UIKit.label(v, "CHEATS", 20, UIKit.RED)
+	UIKit.button(v, "Illegal move", func(): _pick_tool("illegal"), 180)
+	UIKit.button(v, "Move twice", arm_double, 180)
+	UIKit.button(v, "All queens", all_queens, 180)
+	UIKit.button(v, "Laser a piece", func(): _pick_tool("zap"), 180)
+	UIKit.button(v, "Delete board", delete_by_player, 180)
+
+
+func _ready_to_cheat() -> bool:
+	return _cheats_on() and not busy and not over and pos.turn == human and not _dialog
+
+
+func _pick_tool(tool: String) -> void:
+	if not _ready_to_cheat():
+		return
+	cheat_tool = "" if cheat_tool == tool else tool
+	board.clear_marks()
+	selected = -1
+	_status.text = {"": "Your move", "illegal": "Click your piece, then ANY square", "zap": "Click an enemy piece to laser it"}[cheat_tool]
+
+
+## The opponent objects, out loud.
+func _protest() -> void:
+	cheated = true
+	cheat_tool = ""
+	_character.set_mood("drama")
+	_say("“%s”" % Opponents.DATA[opp].lines.cheating)
+	fx.glitch(0.5)
+
+
+func arm_double() -> void:
+	if not _ready_to_cheat() or double_armed:
+		return
+	double_armed = true
+	cheat_tool = ""
+	_status.text = "Make your first move. You get another."
+
+
+## Plays the first of two moves. False if it gives check, because a second
+## move would then capture the king: it counts as an ordinary move instead.
+func _first_of_two(m: int) -> bool:
+	pos.make(m)
+	var keep_turn := not pos.in_check()
+	if keep_turn:
+		pos.turn = -pos.turn
+		pos.ep = -1
+		keep_turn = not pos.legal_moves().is_empty()
+		pos.turn = -pos.turn
+	pos.unmake()
+	if not keep_turn:
+		return false
+	double_armed = false
+	var san := pos.san(m)
+	busy = true
+	board.interactive = false
+	selected = -1
+	await board.animate(pos, m)
+	if not is_inside_tree():
+		return true
+	pos.make(m)
+	pos.turn = -pos.turn
+	pos.ep = -1
+	pos._stack.clear()
+	undo_floor = history.size() + 1
+	pending_san = san + " + "
+	board.sync(pos)
+	_protest()
+	_next_turn()
+	return true
+
+
+## Any of your pieces to any square without your own piece or their king.
+func illegal_move(from: int, to: int) -> void:
+	if not _ready_to_cheat() or pos.board[from] * human <= 0 or pos.board[to] * human > 0 or absi(pos.board[to]) == ChessPosition.KING:
+		return
+	var m: int = from | (to << 6)
+	if absi(pos.board[from]) == ChessPosition.PAWN:
+		var rank := to / 8 if human > 0 else 7 - to / 8
+		if rank == 0:
+			_status.text = "A pawn cannot stand there."
+			return
+		if rank == 7:
+			m |= ChessPosition.QUEEN << 12
+	pos.make(m)
+	var safe := not pos.attacked(pos.kings[0 if human == 1 else 1], -human)
+	pos.unmake()
+	if not safe:
+		_status.text = "That would leave your own king in check."
+		return
+	board.clear_marks()
+	await _apply(m)
+	if not is_inside_tree():
+		return
+	history.back().san += " (cheat)"
+	pos._stack.clear()
+	undo_floor = history.size()
+	_protest()
+	_next_turn()
+
+
+## After changing the pieces by magic: if their king is now attacked it has to
+## be their turn, and that is only allowed when your own king is safe.
+func _magic(change: Callable) -> bool:
+	var trial := pos.copy()
+	change.call(trial)
+	var checks := trial.attacked(trial.kings[0 if human < 0 else 1], human)
+	if checks and trial.attacked(trial.kings[0 if human > 0 else 1], -human):
+		_status.text = "Not while you are both exposed. Get out of check first."
+		return false
+	change.call(pos)
+	pos._stack.clear()
+	if checks:
+		pos.turn = -human
+		pos.ep = -1
+	undo_floor = history.size()
+	keys = [pos.key()]
+	board.sync(pos)
+	return true
+
+
+func all_queens() -> void:
+	if not _ready_to_cheat():
+		return
+	if _magic(func(p: ChessPosition): p.ascend(human)):
+		board.shake = 0.5
+		fx.flash(0.4)
+		Audio.play("charge", 0.6)
+		_protest()
+		_next_turn()
+
+
+func zap(sq: int) -> void:
+	if not _ready_to_cheat() or pos.board[sq] * human >= 0 or absi(pos.board[sq]) == ChessPosition.KING:
+		return
+	var at := BoardView.square_pos(sq)
+	if _magic(func(p: ChessPosition): p.board[sq] = 0):
+		board.hunter = human
+		board.eye_beams(at)
+		board.hunter = -human
+		board.burst(at, Color(1, 0.3, 0.05))
+		board.blood(at)
+		board.shake = 0.3
+		_protest()
+		_next_turn()
+
+
+func delete_by_player() -> void:
+	if not _ready_to_cheat():
+		return
+	_protest()
+	over = true
+	busy = true
+	deleted = true
+	result = 0
+	board.interactive = false
+	_refresh()
+	_status.text = "Board deleted"
+	board.delete_board()
+	fx.glitch(1.0)
+	await get_tree().create_timer(1.6).timeout
+	if is_inside_tree():
+		_show_results("you deleted the board")
 
 
 # ---- puzzles ----------------------------------------------------------------
@@ -813,7 +1037,7 @@ func _end_game(res: int, why: String) -> void:
 		if res > 0 and cfg.puzzle not in Save.stats.solved:
 			Save.stats.solved.append(cfg.puzzle)
 			Save.write()
-	elif cfg.mode != "training":
+	elif cfg.mode != "training" and not cheated and not _cheats_on():
 		Save.record(res, opp, Opponents.score(opp, cfg.difficulty))
 		if cfg.mode == "survival" and res > 0:
 			Save.stats.best_survival = maxi(Save.stats.best_survival, cfg.stage + 1)
@@ -859,6 +1083,8 @@ func _show_results(why: String) -> void:
 				parts.append("%s %d" % [g, grades[g]])
 		UIKit.label(v, ",  ".join(parts), 16, Color(0.8, 0.7, 0.7))
 		var s: Dictionary = Save.stats
+		if cheated or _cheats_on():
+			UIKit.label(v, "Cheat mode: this game was not saved.", 15, UIKit.RED)
 		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of %d beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.filter(func(x): return x in Opponents.ORDER).size(), Opponents.ORDER.size()], 15, Color(0.7, 0.6, 0.6))
 	var next := cfg.duplicate()
 	if cfg.mode == "survival" and result >= 0:

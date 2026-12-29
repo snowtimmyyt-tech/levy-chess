@@ -9,7 +9,7 @@ const BUILT_IN := ["gambit", "pudding", "frostbite", "champion", "grandmaster", 
 const ATTACKS := ["grid", "spiral", "gaze", "pounce", "guillotine"]
 const EXPRESSIONS := ["idle", "blink", "happy", "laugh", "angry", "shock", "lose"]
 const LINES := ["intro", "good", "bad", "hang", "queen", "check", "win", "lose",
-	"laser", "laser_hit", "laser_miss", "ascend", "ascend_break"]
+	"laser", "laser_hit", "laser_miss", "ascend", "ascend_break", "cheating"]
 
 static var DATA := {}
 static var ORDER: Array = []
@@ -73,6 +73,7 @@ static func _add(id: String, path: String, dir: String) -> void:
 		"name": str(raw.get("name", id.capitalize())), "title": str(raw.get("title", "")), "bio": str(raw.get("bio", "")),
 		"color": Color.from_string(str(raw.get("color", "")), Color(0.6, 0.1, 0.15)),
 		"blood_color": Color.from_string(str(raw.get("blood_color", "")), Color("#8c0003")),
+		"speech_pitch": _number(raw, "speech_pitch", 1.0, 0.1, 2.0), "speech_rate": _number(raw, "speech_rate", 1.0, 0.5, 2.0),
 		"level": int(_number(raw, "level", 3, 1, 5)), "depth": int(_number(raw, "depth", 3, 1, 4)),
 		"noise": int(_number(raw, "noise", 20, 0, 300)), "aggression": int(_number(raw, "aggression", 0, 0, 100)),
 		"attack": str(raw.get("attack", "grid")),
@@ -86,7 +87,7 @@ static func _add(id: String, path: String, dir: String) -> void:
 		d.attack = "grid"
 	for k in LINES:
 		var fallback: String = {"laser": "hang", "laser_hit": "win", "laser_miss": "bad"}.get(k, k)
-		d.lines[k] = str(lines.get(k, lines.get(fallback, "...")))
+		d.lines[k] = str(lines.get(k, lines.get(fallback, "THAT'S CHEATING!" if k == "cheating" else "...")))
 	if dir != "" and FileAccess.file_exists(dir.path_join("voice.ogg")):
 		d.voice = AudioStreamOggVorbis.load_from_file(dir.path_join("voice.ogg"))
 	DATA[id] = d

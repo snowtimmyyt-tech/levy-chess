@@ -27,5 +27,7 @@
     "laser_miss": "A stay. Not a pardon.",
     "ascend": "Every servant takes the crown.",
     "ascend_break": "Who dares interrupt the sentence?"
-  }
+  },
+  "speech_pitch": 0.25,
+  "speech_rate": 0.75
 }

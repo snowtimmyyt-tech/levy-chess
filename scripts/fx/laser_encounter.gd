@@ -371,6 +371,7 @@ func _hit() -> void:
 	_boss.set_mood("laugh", 1.2)
 	_title.text = "“%s”" % Opponents.DATA[opponent].lines.laser_hit
 	_title_until = time + 1.2
+	Audio.speak(_title.text, opponent)
 	if lives <= 0:
 		_finish(false)
 
@@ -381,6 +382,7 @@ func _finish(survived: bool) -> void:
 	done = true
 	_title.visible = true
 	_title.text = "YOU SURVIVED" if survived else "STRUCK DOWN"
+	Audio.speak(_title.text)
 	_boss.set_mood("lose" if survived else "win", 99)
 	await get_tree().create_timer(1.3).timeout
 	finished.emit(survived)

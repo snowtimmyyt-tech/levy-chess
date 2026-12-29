@@ -72,6 +72,13 @@ cheats a match and not in his first three moves. A banner tells you, so it is no
 A cheat never touches your king or queen with an illegal move, and never mates you outright.
 You cannot undo past a double move.
 
+## Cheats and voices
+**Settings → Cheats → Cheat mode:** opponents lose their abilities and you get them as buttons: illegal move,
+move twice, all queens, laser a piece, delete board. They protest out loud. Those games are not saved.
+
+**Voices** (Settings → General) reads character lines and warnings aloud using the voices installed in
+Windows. Custom characters can set `speech_pitch` and `speech_rate`.
+
 ## About the reference recording
 The development plan mentions a gameplay recording. It was not attached, so the layout follows the
 plan's written description (dark interface, green-and-white board, portraits, laser encounter,

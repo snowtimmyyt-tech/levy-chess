@@ -24,5 +24,7 @@
     "check": "Eep!",
     "win": "Nap time. For you.",
     "lose": "I wasn't even trying, mew."
-  }
+  },
+  "speech_pitch": 1.8,
+  "speech_rate": 1.05
 }

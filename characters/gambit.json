@@ -25,5 +25,7 @@
     "check": "Whoa, relax!",
     "win": "And that's the video.",
     "lose": "Stream's over. Stream is OVER."
-  }
+  },
+  "speech_pitch": 1.15,
+  "speech_rate": 1.2
 }

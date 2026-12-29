@@ -217,11 +217,26 @@ func _screen_puzzles() -> void:
 	UIKit.button(v, "Back", goto.bind("modes"), 460)
 
 
-func _settings_widgets(v: VBoxContainer) -> void:
+## Two tabs: General and Cheats.
+func _settings_widgets(box: VBoxContainer) -> void:
+	var tabs := TabContainer.new()
+	tabs.name = "tabs"
+	box.add_child(tabs)
+	var v := VBoxContainer.new()
+	v.name = "General"
+	v.add_theme_constant_override("separation", 3)
+	tabs.add_child(v)
+	var cheats := VBoxContainer.new()
+	cheats.name = "Cheats"
+	cheats.add_theme_constant_override("separation", 10)
+	tabs.add_child(cheats)
+	_option(cheats, "Cheat mode", ["Off", "On"], int(Settings.value("cheats")), func(i): Settings.set_value("cheats", i == 1)).name = "cheat_mode"
+	var about := UIKit.label(cheats, "On: opponents lose their abilities (no cheating, lasers, all-queens or board deleting) and YOU get them, as buttons during a match. Games with cheats are not saved to your record. Puzzles are unaffected.", 16)
+	about.custom_minimum_size.x = 466
 	_option(v, "Resolution", Settings.RESOLUTIONS.map(func(r): return "%d x %d" % [r.x, r.y]), Settings.value("resolution"), func(i): Settings.set_value("resolution", i))
 	_option(v, "Display", ["Windowed", "Fullscreen"], int(Settings.value("fullscreen")), func(i): Settings.set_value("fullscreen", i == 1))
 	_option(v, "Graphics quality", ["Low", "Medium", "High"], Settings.value("quality"), func(i): Settings.set_value("quality", i))
-	for s in [["VSync", "vsync"], ["Camera shake", "shake"], ["Horror effects", "horror"]]:
+	for s in [["VSync", "vsync"], ["Camera shake", "shake"], ["Horror effects", "horror"], ["Voices", "voices"]]:
 		var key: String = s[1]
 		_option(v, s[0], ["Off", "On"], int(Settings.value(key)), func(i): Settings.set_value(key, i == 1))
 	_blood_widgets(v)

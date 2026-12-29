@@ -19,5 +19,7 @@
     "check": "A check? How bold.",
     "win": "Checkmate. As it was written.",
     "lose": "At last... I may rest."
-  }
+  },
+  "speech_pitch": 0.8,
+  "speech_rate": 0.85
 }

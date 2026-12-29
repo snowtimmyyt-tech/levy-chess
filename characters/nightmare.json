@@ -27,5 +27,7 @@
     "laser_miss": "Keep running. I have all night.",
     "ascend": "Wake up to a thousand queens.",
     "ascend_break": "NO! My dream!"
-  }
+  },
+  "speech_pitch": 0.45,
+  "speech_rate": 0.9
 }

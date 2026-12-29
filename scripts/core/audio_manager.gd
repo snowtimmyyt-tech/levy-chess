@@ -7,6 +7,7 @@ var _music: AudioStreamPlayer
 var _ambient: AudioStreamPlayer
 var _next := 0
 var current_music := ""
+var spoken: Array = [] # recent lines, newest last
 
 
 func _ready() -> void:
@@ -56,6 +57,32 @@ func voice(id: String, db: float = 0.0) -> void:
 	p.pitch_scale = 1.0
 	p.volume_db = db
 	p.play()
+
+
+## Reads text aloud with the system's voices. id "" is the narrator.
+func speak(text: String, id: String = "", interrupt: bool = true) -> void:
+	if not Settings.value("voices"):
+		return
+	var words := text
+	for symbol in ["“", "”", "*", "⚠", "•", "♥"]:
+		words = words.replace(symbol, "")
+	words = words.replace("—", ", ").to_lower().strip_edges()
+	if words == "" or words == "...":
+		return
+	spoken.append(words)
+	if spoken.size() > 20:
+		spoken.pop_front()
+	if DisplayServer.get_name() == "headless" or not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		return
+	var voices := DisplayServer.tts_get_voices_for_language("en")
+	if voices.is_empty():
+		return
+	var d: Dictionary = Opponents.DATA.get(id, {})
+	var index := maxi(0, Opponents.ORDER.find(id)) % voices.size()
+	var volume := int(100 * Settings.value("master") * Settings.value("sfx"))
+	if interrupt:
+		DisplayServer.tts_stop()
+	DisplayServer.tts_speak(words, voices[index], volume, d.get("speech_pitch", 1.0), d.get("speech_rate", 1.0), 0, false)
 
 
 func music(n: String) -> void:

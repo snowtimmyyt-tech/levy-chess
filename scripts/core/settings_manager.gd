@@ -13,6 +13,7 @@ const DEFAULTS := {
 	"resolution": 1, "fullscreen": false, "quality": 2, "vsync": true,
 	"master": 0.8, "music": 0.6, "sfx": 0.8,
 	"shake": true, "horror": true,
+	"voices": true, "cheats": false,
 	"blood_amount": 2, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0,
 }
 

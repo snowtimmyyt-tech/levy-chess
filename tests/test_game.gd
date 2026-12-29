@@ -272,6 +272,64 @@ func _run() -> void:
 			check("cannot undo past a double move", ch.history.size() == 2)
 		check("his king is safe after cheating (%s)" % kind, not ch.pos.attacked(ch.pos.kings[1], 1))
 
+	# Cheat mode: opponents lose their abilities, the player gets them.
+	var tabs: Node = null
+	main.goto("settings")
+	await wait(0.4)
+	tabs = main.screen.find_child("tabs", true, false)
+	check("Cheats tab exists", tabs != null and tabs.get_child(1).name == "Cheats")
+	tabs.current_tab = 1
+	await shot("15_cheats_tab")
+	settings.set_value("cheats", true)
+	var audio := root.get_node("Audio")
+	var record: int = save.stats.played
+	main.goto("match", {"mode": "classic", "opponent": "gambit", "difficulty": 0, "color": 1})
+	var ct = main.screen
+	ct.cheat_after = 0
+	ct.illegal_chance = 1.0
+	ct.delete_chance = 1.0
+	ct.blunder_chance = 1.0
+	await until(func(): return not ct.busy)
+	check("cheat buttons shown", button(ct, "All queens") != null)
+	await shot("16_cheat_buttons")
+	ct.illegal_move(1, 35)
+	check("player's illegal move", await until(func(): return ct.history.size() == 2 and not ct.busy))
+	check("opponent says it is cheating", "that's cheating!" in audio.spoken)
+	check("opponent cannot cheat back", ct.cheats_left == 3 and not ct.deleted and ct.history[0].san.contains("cheat"))
+	ct.arm_double()
+	await move(ct, "e4")
+	await until(func(): return not ct.busy)
+	check("player moves twice", ct.pos.turn == 1 and ct.history.size() == 2)
+	await move(ct, "d4")
+	await until(func(): return ct.history.size() == 4 and not ct.busy)
+	var victim := -1
+	for sq in range(48, 56):
+		if ct.pos.board[sq] == -1:
+			victim = sq
+			break
+	ct.zap(victim)
+	check("laser removes a piece", ct.pos.board[victim] == 0)
+	await until(func(): return not ct.busy)
+	ct.all_queens()
+	var mine: Array = Array(ct.pos.board).filter(func(x): return x > 0 and x != 6)
+	check("player's army is all queens", mine.all(func(x): return x == 5))
+	await until(func(): return not ct.busy or ct.over)
+	if not ct.over:
+		ct.delete_by_player()
+	await until(func(): return ct.find_child("Results", true, false) != null)
+	check("cheat games are not recorded", save.stats.played == record)
+	# A boss cannot start its abilities either.
+	main.goto("match", {"mode": "boss", "opponent": "executioner", "difficulty": 0, "color": 1})
+	var cb = main.screen
+	await until(func(): return not cb.busy)
+	cb.history.resize(14)
+	cb.history.fill({"san": "-", "move": 0, "grade": ""})
+	await move(cb, "e4")
+	await until(func(): return cb.history.size() == 16 and not cb.busy, 60)
+	check("boss gets no abilities", cb.charge == -1 and cb.ascended == 0 and cb.encounters_run == 0)
+	settings.set_value("cheats", false)
+	check("cheat buttons go away", cb._cheat_bar == null)
+
 	# Classic match: real clicks, grading, AI reply, undo.
 	main.goto("match", {"mode": "classic", "opponent": "grandmaster", "difficulty": 0, "color": 1})
 	var m = main.screen

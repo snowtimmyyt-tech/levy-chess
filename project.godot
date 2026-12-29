@@ -9,6 +9,9 @@ config/icon="res://assets/icon.png"
 boot_splash/bg_color=Color(0.02, 0.01, 0.015, 1)
 boot_splash/show_image=false
 
+[audio]
+general/text_to_speech=true
+
 [autoload]
 Settings="*res://scripts/core/settings_manager.gd"
 Save="*res://scripts/core/save_manager.gd"

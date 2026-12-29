@@ -22,5 +22,7 @@
     "check": "You looked at my king.",
     "win": "I saw this from the start.",
     "lose": "I will keep watching."
-  }
+  },
+  "speech_pitch": 1.4,
+  "speech_rate": 0.8
 }

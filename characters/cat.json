@@ -22,5 +22,7 @@
     "check": "*arches back*",
     "win": "*knocks your king off the table*",
     "lose": "I meant to do that."
-  }
+  },
+  "speech_pitch": 1.65,
+  "speech_rate": 1.0
 }
