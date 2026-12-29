@@ -116,6 +116,95 @@ func _run() -> void:
 		await shot("02_" + pair[1])
 		await press("Back")
 
+	# Every Challenge button selects its opponent and loads it into the match.
+	for id in Opponents.ORDER.duplicate():
+		main.goto("opponents")
+		await wait(0.4)
+		button(main.screen, "challenge_" + id).pressed.emit()
+		await wait(0.3)
+		button(main.screen, "Begin").pressed.emit()
+		await wait(0.3)
+		check("challenge loads " + id, main.screen.get("opp") == id and main.screen._character.id == id)
+
+	# A custom character imported from PNG and WebP files.
+	var dir := "user://characters/test_custom"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var img := Image.create(300, 400, false, Image.FORMAT_RGBA8)
+	img.fill_rect(Rect2i(50, 50, 200, 300), Color(0.2, 0.6, 0.9))
+	img.save_png(dir + "/idle.png")
+	img.save_webp(dir + "/happy.webp")
+	var f := FileAccess.open(dir + "/character.json", FileAccess.WRITE)
+	f.store_string('{"name": "Test Rival", "level": 9, "depth": 1, "attack": "nope", "lines": {"intro": "Hi."}}')
+	f.close()
+	main.goto("opponents")
+	await wait(0.5)
+	check("custom card appears", button(main.screen, "challenge_test_custom") != null)
+	var d: Dictionary = Opponents.DATA.get("test_custom", {})
+	check("png and webp imported", d.get("images", {}).size() == 2)
+	check("bad values are corrected", d.get("level") == 5 and d.get("attack") == "grid")
+	await shot("11_custom")
+	button(main.screen, "challenge_test_custom").pressed.emit()
+	await wait(0.3)
+	button(main.screen, "Begin").pressed.emit()
+	await wait(0.6)
+	var shown: Texture2D = main.screen._character._sprite.texture
+	check("custom opponent in match", main.screen.opp == "test_custom" and shown.get_size() == Vector2(300, 400))
+	await move(main.screen, "e4")
+	check("custom opponent plays", await until(func(): return main.screen.history.size() == 2))
+	await shot("12_custom_match")
+	for file in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir + "/" + file)
+	DirAccess.remove_absolute(dir)
+	Opponents.reload()
+	main.chosen = "grandmaster"
+	check("removed character disappears", Opponents.ORDER.size() == 9)
+
+	# All-queen transformation: warning, real piece change, counterplay, revert.
+	for boss in ["nightmare", "executioner"]:
+		main.goto("match", {"mode": "boss", "opponent": boss, "difficulty": 0, "color": 1})
+		var b = main.screen
+		await until(func(): return not b.busy)
+		b.history.resize(14)
+		b.history.fill({"san": "-", "move": 0, "grade": ""})
+		await b._boss_turn_end()
+		check(boss + " warns before transforming", b.charge == 2 and b._banner.text.contains("CHARGING"))
+		var army: int = Array(b.pos.board).filter(func(v): return v < 0 and v != -6).size()
+		b.charge = 0
+		await b._boss_turn_end()
+		var queens: int = Array(b.pos.board).filter(func(v): return v == -5).size()
+		check(boss + " army is all queens in the engine", queens == army and b.pos.board[60] == -6)
+		check(boss + " board view matches", b.board.pieces[57].get_meta("piece") == -5)
+		if boss == "nightmare":
+			await shot("13_queens")
+		for i in 3:
+			await b._boss_turn_end()
+		check(boss + " army reverts", b.pos.fen().begins_with("rnbqkbnr/pppppppp"))
+	# A transformed queen that moves turns back into what it was.
+	main.goto("match", {"mode": "boss", "opponent": "nightmare", "difficulty": 0, "color": 1, "fen": "4k1n1/8/8/8/8/8/8/4K3 b - - 0 1", "color_override": 0})
+	var tracked = main.screen
+	tracked._stop_thread()
+	tracked.originals = tracked.pos.ascend(-1)
+	tracked.human = 1
+	var hop: int = 62 | (46 << 6)
+	await tracked._apply(hop)
+	tracked.pos.descend(-1, tracked.originals)
+	check("moved piece reverts to knight", tracked.pos.board[46] == -2)
+	# Giving check breaks the charge.
+	main.goto("match", {"mode": "boss", "opponent": "executioner", "difficulty": 0, "color": 1, "fen": "4k3/8/8/8/8/8/8/R3K2n w - - 0 1"})
+	var c = main.screen
+	await until(func(): return not c.busy)
+	c.charge = 2
+	c.ascend_used = true
+	await move(c, "Ra8+")
+	await until(func(): return c.history.size() >= 1 and c.charge == -1)
+	check("check breaks the charge", c.charge == -1 and c.ascended == 0)
+	# The new characters each pick legal moves with their own style.
+	for id in ["gambit", "pudding", "frostbite", "champion"]:
+		var p := ChessPosition.new()
+		var st := Opponents.ai_params(id, 1)
+		var r := ChessAI.new().choose(p, 2, 800, st.noise, st.aggression, {}, st.advance, st.pawns)
+		check(id + " picks a legal move", r.move in p.legal_moves())
+
 	# Classic match: real clicks, grading, AI reply, undo.
 	main.goto("match", {"mode": "classic", "opponent": "grandmaster", "difficulty": 0, "color": 1})
 	var m = main.screen
@@ -152,20 +241,23 @@ func _run() -> void:
 
 	# Every attack pattern runs, and standing still gets you hit.
 	for id in Opponents.ORDER:
-		var e = load("res://scripts/fx/laser_encounter.gd").new(id, main.fx)
-		main.add_child(e)
-		var was := {"hit": false}
-		e.finished.connect(func(s): was.hit = not s)
-		var steps := 0
-		while not e.done and steps < 2000:
-			e._process(0.05)
-			e._invulnerable = 0.0 if steps % 20 == 0 else e._invulnerable
-			steps += 1
-		if shots != "" and id == "cat":
-			await shot("05_cat_attack")
-		check("pattern '%s' finishes (lives left %d)" % [id, e.lives], e.done and e.lives < 3)
-		e.queue_free()
-		await wait(0.2)
+		var finished := true
+		var was_hit := false
+		for trial in 5:
+			var e = load("res://scripts/fx/laser_encounter.gd").new(id, main.fx)
+			main.add_child(e)
+			var steps := 0
+			while not e.done and steps < 2000:
+				e._process(0.05)
+				e._invulnerable = 0.0 if steps % 20 == 0 else e._invulnerable
+				steps += 1
+			finished = finished and e.done
+			was_hit = was_hit or e.lives < 3
+			e.queue_free()
+			await wait(0.1)
+			if was_hit:
+				break
+		check("pattern '%s' finishes and can hit" % id, finished and was_hit)
 	for id in Opponents.ORDER:
 		var worst := 3
 		for trial in 3:

@@ -4,7 +4,7 @@ Run on Linux with Godot 4.3 and software rendering.
 
 ```
 godot --headless -s tests/test_chess.gd          # 20 checks, 0 failures
-godot -s tests/test_game.gd -- shots=some/dir    # 56 checks, 0 failures (needs a display)
+godot -s tests/test_game.gd -- shots=some/dir    # 93 checks, 0 failures (needs a display)
 ```
 
 | Item | Result | How |
@@ -15,8 +15,11 @@ godot -s tests/test_game.gd -- shots=some/dir    # 56 checks, 0 failures (needs 
 | Puzzles | Pass | All 6 verified as forced mates and solved through the game |
 | Menus, opponent selection, board | Pass | Button handlers triggered; screenshots inspected |
 | Making moves, undo, promotion, hint | Pass | Driven through the board's click signal |
-| Laser encounters | Pass | All 5 patterns hit an idle player and were survived by a dodging bot |
+| Laser encounters | Pass | All 5 patterns can hit an idle player and were survived by a dodging bot |
 | Victory, defeat, rematch | Pass | Real checkmates played |
+| Challenge buttons | Pass | Each card loads its opponent into a match |
+| PNG/WebP character import | Pass | A temporary custom character was loaded, played and removed |
+| All-queen transformation | Pass | Warning, real piece types, revert and break-by-check, for both bosses |
 | Settings and progress saving | Pass | Written and read back |
 | Exported game data | Pass | The .exe's embedded pack loaded and ran under Linux Godot without script errors |
 
@@ -29,6 +32,8 @@ godot -s tests/test_game.gd -- shots=some/dir    # 56 checks, 0 failures (needs 
   launches it headless on a Windows runner and **passed** on 28 December 2026 (startup and clean exit only,
   not graphics or sound). Its log shows `Parameter "m" is null` lines, which headless Godot also prints locally
   because it has no renderer.
+
+- Whether the all-queen phase is fair to play against: it has only been checked for correct rules.
 
 ## Known limitations
 - The engine is shallow (about 2 to 5 plies plus captures). Grades are estimates and can disagree

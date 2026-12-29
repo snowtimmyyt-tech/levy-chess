@@ -1,0 +1,31 @@
+{
+  "order": 5,
+  "name": "The Nightmare",
+  "title": "Attacks first",
+  "bio": "Loves captures and checks. Will happily overreach to reach you.",
+  "color": "#ff1f33",
+  "level": 4,
+  "depth": 3,
+  "noise": 25,
+  "aggression": 45,
+  "attack": "spiral",
+  "animation": {
+    "bob_speed": 2.8,
+    "shake": 1.5
+  },
+  "lines": {
+    "intro": "Don't fall asleep.",
+    "good": "Grr. Lucky.",
+    "bad": "HA HA HA HA!",
+    "hang": "I can smell it.",
+    "queen": "YOU WILL PAY FOR HER.",
+    "check": "Get AWAY from him.",
+    "win": "Now you never wake up.",
+    "lose": "This is only a dream...",
+    "laser": "Run. I love it when you run.",
+    "laser_hit": "HA! Stay down.",
+    "laser_miss": "Keep running. I have all night.",
+    "ascend": "Wake up to a thousand queens.",
+    "ascend_break": "NO! My dream!"
+  }
+}

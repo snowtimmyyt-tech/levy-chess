@@ -42,6 +42,22 @@ func play(n: String, pitch: float = 1.0, db: float = 0.0) -> void:
 	p.play()
 
 
+## An opponent's own voice.ogg if it has one, otherwise a built-in sound.
+func voice(id: String, db: float = 0.0) -> void:
+	var own = Opponents.DATA[id].voice
+	if own == null:
+		var like: Array = {"gambit": ["grandmaster", 1.5], "pudding": ["cat", 1.45], "frostbite": ["nightmare", 1.2],
+			"champion": ["grandmaster", 0.85]}.get(id, [id if id in Opponents.BUILT_IN else "watcher", 1.0])
+		play("voice_" + like[0], like[1], db)
+		return
+	var p := _sfx[_next]
+	_next = (_next + 1) % _sfx.size()
+	p.stream = own
+	p.pitch_scale = 1.0
+	p.volume_db = db
+	p.play()
+
+
 func music(n: String) -> void:
 	if current_music == n and _music.playing:
 		return

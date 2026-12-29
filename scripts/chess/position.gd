@@ -356,6 +356,34 @@ func insufficient_material() -> bool:
 	return minors <= 1 or (knights == 0 and colors.size() == 1)
 
 
+## Turns every piece of color except the king into a queen. Returns
+## {square: original type} so the change can be undone later. Earlier moves
+## can no longer be unmade.
+func ascend(color: int) -> Dictionary:
+	var originals := {}
+	for s in 64:
+		var t := board[s] * color
+		if t >= PAWN and t < QUEEN:
+			originals[s] = t
+			board[s] = QUEEN * color
+	ep = -1
+	castling &= ~(3 if color == 1 else 12)
+	halfmove = 0
+	_stack.clear()
+	return originals
+
+
+## Restores pieces still standing. A "pawn" that wandered to either end rank
+## stays a queen, because a pawn cannot exist there.
+func descend(color: int, originals: Dictionary) -> void:
+	for s in originals:
+		if board[s] == QUEEN * color and (originals[s] != PAWN or (s >= 8 and s < 56)):
+			board[s] = originals[s] * color
+	ep = -1
+	halfmove = 0
+	_stack.clear()
+
+
 ## Standard algebraic notation for a legal move in the current position.
 func san(m: int) -> String:
 	var from := m_from(m)

@@ -11,6 +11,7 @@ var deadline := 0
 var nodes := 0
 var aborted := false
 var cancel := false
+var qlimit := 10
 
 
 func evaluate() -> int:
@@ -76,7 +77,7 @@ func _out_of_time() -> bool:
 func _quiesce(alpha: int, beta: int, ply: int) -> int:
 	nodes += 1
 	var stand := evaluate()
-	if stand >= beta or ply > 10:
+	if stand >= beta or ply > qlimit or _out_of_time():
 		return stand
 	alpha = maxi(alpha, stand)
 	var us := pos.turn
@@ -137,11 +138,17 @@ func score_move(m: int, depth: int) -> int:
 ## Returns {move, score, depth}. noise (centipawns) weakens play; aggression
 ## rewards checks and captures; seen holds position keys already played.
 func choose(position: ChessPosition, max_depth: int, time_ms: int = 3000,
-		noise: int = 0, aggression: int = 0, seen: Dictionary = {}) -> Dictionary:
+		noise: int = 0, aggression: int = 0, seen: Dictionary = {},
+		advance: int = 0, pawns: int = 0) -> Dictionary:
 	pos = position
 	aborted = false
 	nodes = 0
 	var moves := pos.legal_moves()
+	var queens := 0
+	for v in pos.board:
+		if absi(v) == ChessPosition.QUEEN:
+			queens += 1
+	qlimit = 5 if queens > 3 else 10
 	if moves.is_empty():
 		return {"move": -1, "score": 0, "depth": 0}
 	moves.shuffle()
@@ -159,7 +166,7 @@ func choose(position: ChessPosition, max_depth: int, time_ms: int = 3000,
 		var iter := {}
 		for m in _order(moves, best_move):
 			# With noise or aggression every move needs a true score.
-			var window := -INF if (noise > 0 or aggression > 0) else alpha
+			var window := -INF if (noise > 0 or aggression > 0 or advance or pawns) else alpha
 			pos.make(m)
 			var s := -_search(depth - 1, -INF, -window, 1)
 			if not seen.is_empty() and seen.has(pos.key()):
@@ -179,10 +186,15 @@ func choose(position: ChessPosition, max_depth: int, time_ms: int = 3000,
 		reached = depth
 		if absi(best_score) > MATE - 100:
 			break
-	if (noise > 0 or aggression > 0) and absi(best_score) < MATE - 100:
+	if (noise > 0 or aggression > 0 or advance or pawns) and absi(best_score) < MATE - 100:
 		var top := -INF
 		for m in scores:
 			var bonus := randi_range(-noise, noise)
+			# Personal style: push forward or hang back, and a liking for pawn moves.
+			var from := ChessPosition.m_from(m)
+			bonus += advance * (ChessPosition.m_to(m) / 8 - from / 8) * pos.turn
+			if absi(pos.board[from]) == ChessPosition.PAWN:
+				bonus += pawns
 			if aggression > 0:
 				if pos.board[ChessPosition.m_to(m)] != 0:
 					bonus += aggression

@@ -1,0 +1,31 @@
+{
+  "order": 8,
+  "name": "The Executioner",
+  "title": "Final boss",
+  "bio": "Says little. Calculates further than the others. The axe is real.",
+  "color": "#d90d05",
+  "level": 5,
+  "depth": 4,
+  "noise": 0,
+  "aggression": 0,
+  "attack": "guillotine",
+  "animation": {
+    "bob_speed": 0.8,
+    "shake": 0.6
+  },
+  "lines": {
+    "intro": "Kneel.",
+    "good": "...",
+    "bad": "Closer to the block.",
+    "hang": "Forfeit.",
+    "queen": "ENOUGH.",
+    "check": "You dare.",
+    "win": "Sentence carried out.",
+    "lose": "The axe... falls... on me.",
+    "laser": "Stand still.",
+    "laser_hit": "Justice.",
+    "laser_miss": "A stay. Not a pardon.",
+    "ascend": "Every servant takes the crown.",
+    "ascend_break": "Who dares interrupt the sentence?"
+  }
+}

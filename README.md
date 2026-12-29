@@ -15,7 +15,8 @@ The .exe is not code-signed, so Windows SmartScreen may warn: choose *More info 
 
 ## What is in it
 - Full chess rules: castling, en passant, promotion, checkmate, stalemate, threefold, fifty moves, insufficient material
-- Five opponents (Cat, Watcher, Grandmaster, Nightmare, Executioner), three difficulties each
+- Nine original opponents, each with a playing style, three difficulties each: Mr. Gambit, Pudding, Frostbite,
+  The Champion, Grandmaster, Nightmare, Watcher, Cat, Executioner
 - Move grades from engine analysis, with opponent reactions
 - Laser encounters with a different attack per opponent
 - Modes: Classic, Survival, Boss Battles, Training, Puzzles
@@ -30,6 +31,34 @@ The .exe is not code-signed, so Windows SmartScreen may warn: choose *More info 
 | Training, Puzzles | Never | |
 
 After an encounter there is a cooldown of 6 of your moves (the queen trigger fires once per match).
+
+## Your own opponents
+Make a `characters` folder next to `EvilChess.exe`, with one folder per opponent:
+
+```
+characters/
+  my_rival/
+    character.json
+    idle.png          (required; .png or .webp, transparency kept)
+    blink.png happy.png laugh.png angry.png shock.png lose.png   (optional)
+    voice.ogg         (optional)
+```
+
+`character.json` uses the same fields as the built-in files in this repo's `characters/`.
+`level` is 1 to 5 stars, `depth` 1 to 4 is how far it looks ahead, `noise` makes it weaker,
+`attack` is one of grid, spiral, gaze, pounce, guillotine. Only use names and artwork you
+created or have permission to use. Problems are listed on the opponent screen.
+Survival and Boss Battles use the built-in opponents.
+
+## Boss abilities (Nightmare and Executioner, Boss Battles only)
+**All-queen transformation**, once per match, after about 7 full moves:
+1. A warning appears. Give check within your next 2 moves and the charge breaks.
+2. Otherwise every boss piece except the king really becomes a queen, in the rules engine.
+3. After 3 boss moves the survivors turn back. A former pawn standing on an end rank stays a queen.
+
+It waits a move if transforming would checkmate or stalemate you on the spot. It can put you in check.
+
+**Laser attack:** a warning, then the dodge encounter (triggers in the table above).
 
 ## About the reference recording
 The development plan mentions a gameplay recording. It was not attached, so the layout follows the

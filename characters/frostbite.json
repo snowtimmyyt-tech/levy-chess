@@ -1,0 +1,29 @@
+{
+  "order": 2,
+  "name": "Frostbite",
+  "title": "Waits in the snow",
+  "bio": "A silent snow leopard. Keeps its pieces close and pounces when you overreach.",
+  "color": "#7dd3fc",
+  "level": 4,
+  "depth": 3,
+  "noise": 10,
+  "aggression": 0,
+  "advance": -3,
+  "pawns": 0,
+  "attack": "grid",
+  "animation": {
+    "bob_speed": 0.9,
+    "bob_height": 0.015,
+    "shake": 0.4
+  },
+  "lines": {
+    "intro": "...",
+    "good": "Hm.",
+    "bad": "Your tracks are easy to follow.",
+    "hang": "Cornered.",
+    "queen": "A cold loss.",
+    "check": "Close.",
+    "win": "The snow takes you.",
+    "lose": "You survived the winter."
+  }
+}

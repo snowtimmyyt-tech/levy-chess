@@ -1,0 +1,28 @@
+{
+  "order": 3,
+  "name": "The Champion",
+  "title": "Visibly bored",
+  "bio": "Calculates deepest of all and gives nothing away. Sits up only when you play well.",
+  "color": "#e0b43c",
+  "level": 5,
+  "depth": 4,
+  "noise": 0,
+  "aggression": 0,
+  "advance": 1,
+  "pawns": 3,
+  "attack": "gaze",
+  "animation": {
+    "bob_speed": 0.7,
+    "shake": 0.3
+  },
+  "lines": {
+    "intro": "Let's be quick.",
+    "good": "Oh. You're awake.",
+    "bad": "Really?",
+    "hang": "I'll take that.",
+    "queen": "...Interesting.",
+    "check": "Fine.",
+    "win": "As expected.",
+    "lose": "Well. That was worth getting up for."
+  }
+}

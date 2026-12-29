@@ -1,0 +1,28 @@
+{
+  "order": 1,
+  "name": "Pudding",
+  "title": "Sweet until winning",
+  "bio": "A round little kitten who pushes pawns for fun. Do not let her eyes go black.",
+  "color": "#f48fb1",
+  "level": 2,
+  "depth": 2,
+  "noise": 80,
+  "aggression": 10,
+  "advance": 0,
+  "pawns": 14,
+  "attack": "pounce",
+  "animation": {
+    "bob_speed": 2.2,
+    "shake": 0.6
+  },
+  "lines": {
+    "intro": "Mew! Play with me?",
+    "good": "Ooh, clever.",
+    "bad": "Hehe. Oopsie.",
+    "hang": "Mine now.",
+    "queen": "Mmmrrrow! MEAN!",
+    "check": "Eep!",
+    "win": "Nap time. For you.",
+    "lose": "I wasn't even trying, mew."
+  }
+}

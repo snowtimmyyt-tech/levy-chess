@@ -1,0 +1,29 @@
+{
+  "order": 0,
+  "name": "Mr. Gambit",
+  "title": "Streams your mistakes",
+  "bio": "Loud, fast and greedy for attack. Throws material at your king for the highlight reel.",
+  "color": "#14b8a6",
+  "level": 3,
+  "depth": 3,
+  "noise": 35,
+  "aggression": 60,
+  "advance": 4,
+  "pawns": 0,
+  "attack": "spiral",
+  "animation": {
+    "bob_speed": 3.4,
+    "bob_height": 0.04,
+    "shake": 1.6
+  },
+  "lines": {
+    "intro": "Chat, watch this one.",
+    "good": "Okay, okay, that's clean.",
+    "bad": "CLIP IT! Somebody clip it!",
+    "hang": "Free stuff! Thank you!",
+    "queen": "NOOO. Not the queen!",
+    "check": "Whoa, relax!",
+    "win": "And that's the video.",
+    "lose": "Stream's over. Stream is OVER."
+  }
+}

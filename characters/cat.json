@@ -1,0 +1,26 @@
+{
+  "order": 7,
+  "name": "The Cat",
+  "title": "Knocks things over",
+  "bio": "It does not care about your opening. It cares about the red dot.",
+  "color": "#ff9e1a",
+  "level": 1,
+  "depth": 1,
+  "noise": 170,
+  "aggression": 20,
+  "attack": "pounce",
+  "animation": {
+    "bob_speed": 2.4,
+    "shake": 0.7
+  },
+  "lines": {
+    "intro": "Mrrrow.",
+    "good": "...purr?",
+    "bad": "*slow blink*",
+    "hang": "*tail twitches*",
+    "queen": "HISSSS!",
+    "check": "*arches back*",
+    "win": "*knocks your king off the table*",
+    "lose": "I meant to do that."
+  }
+}

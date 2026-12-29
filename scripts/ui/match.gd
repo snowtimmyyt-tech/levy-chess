@@ -5,6 +5,9 @@ extends Control
 signal leave(where: String, config: Dictionary)
 
 const HUMAN_ENCOUNTER_COOLDOWN := 6
+const ASCEND_AT_PLY := 14   # boss starts charging after about 7 full moves
+const ASCEND_WARNING := 2   # your moves to break the charge with a check
+const ASCEND_TURNS := 3     # boss moves the queens last
 const UNDOS := {"classic": 3, "training": 9999, "survival": 0, "boss": 0, "puzzle": 9999}
 const LESSONS := [
 	"Fight for the centre. Pawns on e4/d4 (or e5/d5) give your pieces room.",
@@ -34,6 +37,11 @@ var encounters_run := 0
 var since_encounter := HUMAN_ENCOUNTER_COOLDOWN
 var queen_triggered := false
 var result := 0
+var charge := -1            # moves left to break the charge, -1 = not charging
+var ascend_used := false
+var ascended := 0           # boss moves of queen power left
+var originals := {}
+var _banner: Label
 var _thread: Thread
 var _ai: ChessAI
 var _generation := 0
@@ -80,7 +88,7 @@ func _ready() -> void:
 		_say("%s\n%s to move: mate in %d." % [pz.name, "White" if human > 0 else "Black", pz.mate])
 	else:
 		_react("idle", "intro")
-		Audio.play("voice_" + opp)
+		Audio.voice(opp)
 	_next_turn()
 
 
@@ -109,6 +117,16 @@ func _build_hud() -> void:
 	_speech.add_theme_color_override("font_color", Color(0.12, 0.05, 0.07))
 	_grade = UIKit.label(v, "", 26)
 	_status = UIKit.label(v, "", 17, Color(0.75, 0.75, 0.8))
+	_banner = Label.new()
+	_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_banner.offset_top = 24
+	_banner.offset_right = -460
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.add_theme_font_size_override("font_size", 30)
+	_banner.add_theme_color_override("font_color", Color(1, 0.85, 0.8))
+	_banner.add_theme_color_override("font_outline_color", Color(0.55, 0, 0))
+	_banner.add_theme_constant_override("outline_size", 14)
+	add_child(_banner)
 	_moves = RichTextLabel.new()
 	_moves.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_moves.scroll_following = true
@@ -202,7 +220,7 @@ func _think() -> void:
 	for k in keys:
 		seen[k] = true
 	_run(func():
-		return _ai.choose(copy, p.depth, p.time, p.noise, p.aggression, seen), _on_ai_move)
+		return _ai.choose(copy, p.depth, p.time, p.noise, p.aggression, seen, p.advance, p.pawns), _on_ai_move)
 
 
 ## Runs a search on a worker thread and hands the result back on the main thread.
@@ -297,6 +315,14 @@ func _apply(m: int) -> Dictionary:
 	await board.animate(pos, m)
 	if not is_inside_tree():
 		return info
+	if not originals.is_empty():
+		var from := ChessPosition.m_from(m)
+		var to := ChessPosition.m_to(m)
+		if pos.turn == -human and originals.has(from):
+			originals[to] = originals[from]
+			originals.erase(from)
+		else:
+			originals.erase(to)
 	pos.make(m)
 	keys.append(pos.key())
 	history.append({"san": info.san, "move": m, "grade": ""})
@@ -320,12 +346,25 @@ func play(m: int) -> void:
 	if not is_inside_tree():
 		return
 	since_encounter += 1
+	var broke := false
+	if charge > 0:
+		if pos.in_check():
+			broke = true
+			charge = -1
+			_banner.text = "CHARGE BROKEN!"
+			Audio.play("brilliant")
+			fx.glitch(0.6)
+		else:
+			charge -= 1
+			_banner.text = "" if charge == 0 else "ASCENSION CHARGING — give check NOW to break it"
 	_status.text = "Analysing your move…"
 	var depth := 3
-	_run(func(): return MoveEvaluator.analyse(before, m, _ai, depth), _on_analysis.bind(info, before))
+	if ascended > 0:
+		depth = 2
+	_run(func(): return MoveEvaluator.analyse(before, m, _ai, depth), _on_analysis.bind(info, before, broke))
 
 
-func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition) -> void:
+func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition, broke: bool = false) -> void:
 	var g: String = a.grade
 	history.back().grade = g
 	grades[g] = grades.get(g, 0) + 1
@@ -352,9 +391,11 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition) -> voi
 		else:
 			_react("laugh" if opp != "executioner" else "angry", "bad")
 		if _character.mood != "impressed":
-			Audio.play("voice_" + opp, 1.0, -6)
+			Audio.voice(opp, -6)
+	if broke:
+		_react("drama", "ascend_break")
 	_refresh()
-	if outcome() == "" and cfg.mode != "training":
+	if outcome() == "" and cfg.mode != "training" and not broke:
 		var reason := ""
 		if cfg.mode == "boss":
 			if history.size() >= 11 and encounters_run == 0:
@@ -363,7 +404,7 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition) -> voi
 				reason = "boss"
 		elif g == "Blunder" and since_encounter >= HUMAN_ENCOUNTER_COOLDOWN:
 			reason = "blunder"
-		if reason != "":
+		if reason != "" and charge < 0:
 			await _encounter()
 			if over or not is_inside_tree():
 				return
@@ -384,7 +425,73 @@ func _on_ai_move(r: Dictionary) -> void:
 		await _encounter()
 		if over or not is_inside_tree():
 			return
+	if cfg.mode == "boss":
+		await _boss_turn_end()
+		if not is_inside_tree():
+			return
 	_next_turn()
+
+
+# ---- signature ability: all-queen transformation ---------------------------
+
+## Runs after each boss move, when it is about to be the player's turn.
+func _boss_turn_end() -> void:
+	if outcome() != "":
+		return
+	if ascended > 0:
+		ascended -= 1
+		if ascended == 0:
+			pos.descend(-human, originals)
+			originals.clear()
+			keys = [pos.key()]
+			board.sync(pos)
+			Audio.play("glitch")
+			_banner.text = "The crowns crumble. His army returns to normal."
+		else:
+			_banner.text = "ALL QUEENS — survive %d more of his moves" % ascended
+	elif charge == 0:
+		await transform_boss()
+	elif charge < 0 and not ascend_used and history.size() >= ASCEND_AT_PLY:
+		charge = ASCEND_WARNING
+		ascend_used = true
+		_react("threat", "ascend")
+		_banner.text = "ASCENSION CHARGING — check the boss within %d moves to break it" % charge
+		Audio.play("charge", 0.6)
+		fx.glitch(1.0)
+		fx.flash(0.3)
+		board.shake = 0.3
+
+
+func transform_boss() -> void:
+	# Never hand out an instant checkmate or stalemate: wait a move instead.
+	var trial := pos.copy()
+	trial.ascend(-human)
+	if trial.legal_moves().is_empty():
+		return
+	busy = true
+	charge = -1
+	_refresh()
+	_banner.text = "ASCENSION!"
+	Audio.silence()
+	fx.blackout(1.0)
+	Audio.play("charge", 0.5)
+	await get_tree().create_timer(0.9).timeout
+	if not is_inside_tree():
+		return
+	originals = pos.ascend(-human)
+	ascended = ASCEND_TURNS
+	keys = [pos.key()]
+	board.sync(pos)
+	for sq in originals:
+		board.burst(BoardView.square_pos(sq), Color(1, 0.05, 0.02), 24)
+	board.shake = 0.6
+	fx.flash(0.7)
+	fx.glitch(1.0)
+	Audio.play("jumpscare", 0.7, -6)
+	Audio.music("music_laser")
+	_react("win", "ascend")
+	_banner.text = "ALL QUEENS — survive %d of his moves" % ascended
+	await get_tree().create_timer(0.6).timeout
 
 
 func _encounter() -> void:
@@ -394,6 +501,17 @@ func _encounter() -> void:
 	since_encounter = 0
 	_status.text = "Something is coming…"
 	_refresh()
+	_react("threat", "laser")
+	Audio.voice(opp)
+	for i in 3: # warning pulses
+		_banner.text = "⚠  LASER ATTACK INCOMING  ⚠" if i % 2 == 0 else "⚠  GET READY  ⚠"
+		Audio.play("charge", 1.0 + i * 0.25, -4)
+		fx.flash(0.35)
+		board.shake = 0.15
+		await get_tree().create_timer(0.55).timeout
+		if not is_inside_tree():
+			return
+	_banner.text = ""
 	fx.blackout(1.0)
 	fx.glitch(1.0)
 	Audio.silence()
@@ -416,9 +534,10 @@ func _encounter() -> void:
 	fx.blackout(0.8)
 	Audio.music("music_game")
 	if survived:
-		_react("angry", "bad")
+		_react("angry", "laser_miss")
 		_status.text = "You escaped the lasers."
 	elif cfg.mode in ["boss", "survival"]:
+		_react("win", "laser_hit")
 		_end_game(-1, "struck down by the lasers")
 	else:
 		undos = 0
@@ -545,6 +664,7 @@ func _end_game(res: int, why: String) -> void:
 	_close_dialog()
 	_refresh()
 	_status.text = why.capitalize()
+	_banner.text = ""
 	Audio.silence()
 	if cfg.mode == "puzzle":
 		if res > 0 and cfg.puzzle not in Save.stats.solved:
@@ -596,7 +716,7 @@ func _show_results(why: String) -> void:
 				parts.append("%s %d" % [g, grades[g]])
 		UIKit.label(v, ",  ".join(parts), 16, Color(0.8, 0.7, 0.7))
 		var s: Dictionary = Save.stats
-		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of 5 beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.size()], 15, Color(0.7, 0.6, 0.6))
+		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of %d beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.filter(func(x): return x in Opponents.ORDER).size(), Opponents.ORDER.size()], 15, Color(0.7, 0.6, 0.6))
 	var next := cfg.duplicate()
 	if cfg.mode == "survival" and result >= 0:
 		if result > 0:

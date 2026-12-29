@@ -1,0 +1,26 @@
+{
+  "order": 6,
+  "name": "The Watcher",
+  "title": "Sees every square",
+  "bio": "Sometimes brilliant, sometimes distracted by something behind you.",
+  "color": "#8c4cff",
+  "level": 2,
+  "depth": 2,
+  "noise": 90,
+  "aggression": 0,
+  "attack": "gaze",
+  "animation": {
+    "bob_speed": 1.0,
+    "bob_height": 0.05
+  },
+  "lines": {
+    "intro": "I have watched you lose before.",
+    "good": "I did not see that. Strange.",
+    "bad": "I saw you do that.",
+    "hang": "You left it where I can see it.",
+    "queen": "My eyes... MY EYES.",
+    "check": "You looked at my king.",
+    "win": "I saw this from the start.",
+    "lose": "I will keep watching."
+  }
+}

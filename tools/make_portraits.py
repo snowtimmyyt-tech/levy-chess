@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the five original opponent portraits, one SVG per expression."""
+"""Draws the nine original opponent portraits, one SVG per expression."""
 import pathlib
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "portraits"
@@ -126,8 +126,65 @@ def executioner(e):
     return s
 
 
+def gambit(e):
+    s = shape("M72 504 Q96 372 196 352 L316 352 Q416 372 440 504 Z", "#f2c230")
+    s += shape("M222 356 L256 416 L290 356 Z", "#14b8a6")
+    s += oval(256, 236, 118, 130, "#c98d64", 8)
+    s += shape("M150 190 L170 86 L204 126 L226 40 L258 108 L300 34 L310 114 L362 88 L360 196 Q256 132 150 190 Z", "#14b8a6")
+    s += shape("M134 236 Q134 96 256 100 Q378 96 378 236", "none", 18, "#2b2b35")
+    for x in (134, 378):
+        s += shape(f"M{x-24} 214 h48 v76 h-48 Z", "#2b2b35")
+    s += shape("M134 290 Q144 354 214 350", "none", 9, "#2b2b35") + oval(220, 348, 18, 13, "#e0413a", 5)
+    s += eyes(e, (210, 302), 224, 27, "#5a3413")
+    s += shape("M256 248 Q242 280 264 280", "none", 7)
+    return s + mouth("laugh" if e == "happy" else e, 256, 310, 40)
+
+
+def pudding(e):
+    s = shape("M128 504 Q132 372 256 362 Q380 372 384 504 Z", "#8e9aaf")
+    s += shape("M110 214 Q92 88 128 74 Q190 98 214 142 Z", "#8e9aaf") + shape("M402 214 Q420 88 384 74 Q322 98 298 142 Z", "#8e9aaf")
+    s += oval(256, 250, 176, 132, "#a7b2c6", 8)
+    s += oval(256, 312, 88, 60, "#f4ede2")
+    s += eyes(e, (186, 326), 232, 48, "#0b0507" if e in ("laugh", "angry", "shock") else "#3c7a5e", False, "#0b0507" if e == "angry" else "#f4efe2")
+    s += shape("M244 280 L268 280 L256 294 Z", "#e8708a", 4) + mouth(e, 256, 320, 30)
+    for f in (1, -1):
+        s += oval(256 + f * 116, 296, 26, 15, "#f29bb0")
+    s += shape("M330 120 L390 86 L396 152 Z", "#f06292") + shape("M330 120 L272 92 L276 156 Z", "#f06292") + oval(332, 120, 17, 17, "#d81b60", 6)
+    return s
+
+
+def frostbite(e):
+    s = shape("M80 504 Q100 366 256 352 Q412 366 432 504 Z", "#cfd8e3")
+    s += oval(132, 130, 46, 46, "#dbe2ea", 8) + oval(380, 130, 46, 46, "#dbe2ea", 8)
+    s += oval(132, 132, 22, 22, "#40485a") + oval(380, 132, 22, 22, "#40485a")
+    s += oval(256, 236, 156, 136, "#e6ebf1", 8)
+    for x, y, r in [(214, 134, 15), (256, 118, 11), (300, 136, 16), (134, 224, 13), (380, 228, 14), (152, 274, 10), (362, 278, 11), (150, 448, 20), (368, 456, 18)]:
+        s += oval(x, y, r, r * 0.8, "none", 9, "#3d4352")
+    s += oval(256, 312, 76, 52, "#ffffff")
+    s += eyes(e, (196, 316), 214, 31, "#38bdf8", True)
+    s += shape("M234 278 L278 278 L256 300 Z", "#46404e", 5) + mouth(e, 256, 328, 34)
+    for f in (1, -1):
+        for dy in (-12, 12):
+            s += shape(f"M{256+f*62} {312+dy*0.4} L{256+f*190} {306+dy*2}", "none", 4, "#8b93a3")
+    return s + shape("M130 366 Q256 420 382 366 L392 410 Q256 468 120 410 Z", "#1d4e79") + shape("M330 424 L378 414 L398 504 L346 504 Z", "#1d4e79")
+
+
+def champion(e):
+    s = shape("M76 504 Q96 370 200 350 L312 350 Q416 370 436 504 Z", "#1b2a4a")
+    s += shape("M214 352 L256 424 L298 352 Z", "#e9e4d6")
+    s += shape("M124 340 Q104 100 256 96 Q408 100 388 340 L332 346 L332 190 L180 190 L180 346 Z", "#c9ccd4")
+    s += shape("M170 196 Q170 130 256 130 Q342 130 342 196 Q346 330 256 366 Q166 330 170 196 Z", "#e8b896")
+    s += shape("M168 204 Q180 118 300 126 Q344 144 346 204 Q270 196 236 154 Q216 192 168 204 Z", "#dfe2e8")
+    s += eyes(e, (214, 298), 228, 24, "#4a5a78")
+    if e in ("idle", "blink"):
+        for x in (214, 298):
+            s += shape(f"M{x-32} 224 Q{x} 196 {x+32} 224 Z", "#e8b896", 7)
+    s += shape("M256 248 L246 282 L262 284", "none", 6) + mouth("lose" if e == "idle" else e, 256, 316, 28)
+    return s + shape("M322 420 L330 386 L348 406 L364 380 L378 406 L398 388 L400 424 Z", "#e0b43c", 6)
+
+
 OUT.mkdir(parents=True, exist_ok=True)
-for draw in (grandmaster, nightmare, watcher, cat, executioner):
+for draw in (gambit, pudding, frostbite, champion, grandmaster, nightmare, watcher, cat, executioner):
     for e in EXPRESSIONS:
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 504 512">{draw(e)}</svg>'
         (OUT / f"{draw.__name__}_{e}.svg").write_text(svg)

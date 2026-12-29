@@ -143,7 +143,15 @@ func _screen_play() -> void:
 
 func _screen_opponents() -> void:
 	var v := _centre_column("Choose your opponent")
-	var row := UIKit.hbox(v, 12)
+	Opponents.reload()
+	if not Opponents.DATA.has(chosen):
+		chosen = Opponents.BUILT_IN[0]
+	# Five cards fit; any more scroll sideways.
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1360, 560)
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var row := UIKit.hbox(scroll, 12)
 	for id in Opponents.ORDER:
 		var d: Dictionary = Opponents.DATA[id]
 		var card := UIKit.vbox(UIKit.panel(row), 6)
@@ -162,7 +170,9 @@ func _screen_opponents() -> void:
 		b.name = "challenge_" + id
 		b.mouse_entered.connect(func():
 			(pic.get_meta("character") as Character).set_mood("threat")
-			Audio.play("voice_" + id, 1.0, -8))
+			Audio.voice(id, -8))
+	for p in Opponents.problems:
+		UIKit.label(v, p, 14, UIKit.RED)
 	UIKit.button(v, "Back", goto.bind("menu"))
 
 

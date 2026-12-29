@@ -22,6 +22,7 @@ var _invulnerable := 0.0
 var _mouse_target := Vector2.INF
 var _shake := 0.0
 var _end := 0.0
+var _title_until := 0.8
 var _hud: CanvasLayer
 var _title: Label
 var _info: Label
@@ -54,7 +55,7 @@ func _ready() -> void:
 	_boss.scale = Vector3(1.25, 1.25, 1.25)
 	_boss.rotation.x = -0.35
 	add_child(_boss)
-	_boss.set_mood("threat", 999)
+	_boss.set_mood("threat", 2.5)
 	var red := OmniLight3D.new()
 	red.position = Vector3(0, 3.5, -3)
 	red.light_color = _color
@@ -103,7 +104,7 @@ func _ready() -> void:
 	fx.glitch(0.8)
 	await get_tree().create_timer(1.2).timeout
 	if is_inside_tree() and not done:
-		Audio.play("voice_" + opponent)
+		Audio.voice(opponent)
 		Audio.music("music_laser")
 
 
@@ -238,7 +239,7 @@ func _process(delta: float) -> void:
 	_player.position = Vector3(_player_pos.x, 0, _player_pos.y)
 	_player.visible = _invulnerable <= 0 or int(time * 12) % 2 == 0
 	_info.text = "Dodge!  WASD / arrows / mouse      Lives: %s" % "♥ ".repeat(lives)
-	_title.visible = time < 0.8
+	_title.visible = time < _title_until
 	for h in hazards:
 		_update_hazard(h, delta)
 		if done:
@@ -335,6 +336,9 @@ func _hit() -> void:
 	fx.flash(0.5)
 	fx.glitch(0.6)
 	_sparks(_player_pos)
+	_boss.set_mood("laugh", 1.2)
+	_title.text = "“%s”" % Opponents.DATA[opponent].lines.laser_hit
+	_title_until = time + 1.2
 	if lives <= 0:
 		_finish(false)
 

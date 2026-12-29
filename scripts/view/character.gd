@@ -15,15 +15,23 @@ var _sprite: Sprite3D
 func _init(opponent: String = "grandmaster") -> void:
 	id = opponent
 	_sprite = Sprite3D.new()
-	_sprite.pixel_size = 0.0048
 	_sprite.shaded = false
 	_sprite.position.y = 1.55
-	_sprite.texture = _face("idle")
+	_show(_face("idle"))
 	add_child(_sprite)
 
 
 func _face(expression: String) -> Texture2D:
+	var own: Dictionary = Opponents.DATA[id].images
+	if not own.is_empty():
+		return own.get(expression, own.idle)
 	return load("res://assets/portraits/%s_%s.svg" % [id, expression])
+
+
+## Any image size fits the same frame.
+func _show(texture: Texture2D) -> void:
+	_sprite.texture = texture
+	_sprite.pixel_size = 2.46 / maxf(texture.get_width(), texture.get_height())
 
 
 func set_mood(m: String, seconds: float = 2.6) -> void:
@@ -37,21 +45,23 @@ func _process(delta: float) -> void:
 		_mood_time -= delta
 		if _mood_time <= 0 and mood not in ["win", "lose"]:
 			mood = "idle"
-	var p := Vector3(0, 1.55 + sin(_t * 1.6) * 0.025, 0)
+	var style: Dictionary = Opponents.DATA[id]
+	var shake: float = style.shake
+	var p := Vector3(0, 1.55 + sin(_t * style.bob_speed) * style.bob_height, 0)
 	var roll := 0.0
 	var size := 1.0
 	match mood:
 		"impressed": p.y += absf(sin(_t * 6)) * 0.06
 		"laugh", "win":
-			p.y += absf(sin(_t * 13)) * 0.09
-			roll = sin(_t * 6) * 0.06
-		"angry": p.x = sin(_t * 40) * 0.025
+			p.y += absf(sin(_t * 13)) * 0.09 * shake
+			roll = sin(_t * 6) * 0.06 * shake
+		"angry": p.x = sin(_t * 40) * 0.025 * shake
 		"threat":
 			size = 1.14
 			roll = 0.09
 		"drama":
-			p.x = sin(_t * 30) * 0.07
-			roll = sin(_t * 9) * 0.2
+			p.x = sin(_t * 30) * 0.07 * shake
+			roll = sin(_t * 9) * 0.2 * shake
 		"check": size = 1.07
 		"lose":
 			p.y -= 0.22
@@ -63,7 +73,7 @@ func _process(delta: float) -> void:
 	var face: String = FACES[mood]
 	if face == "idle" and fmod(_t, 4.3) < 0.13:
 		face = "blink"
-	_sprite.texture = _face(face)
+	_show(_face(face))
 
 
 ## A live portrait: the character rendered into its own viewport.

@@ -1,0 +1,23 @@
+{
+  "order": 4,
+  "name": "The Grandmaster",
+  "title": "Dead for ninety years",
+  "bio": "Patient, balanced and precise. He never resigned his last game.",
+  "color": "#33d98c",
+  "level": 3,
+  "depth": 3,
+  "noise": 20,
+  "aggression": 0,
+  "attack": "grid",
+  "animation": {},
+  "lines": {
+    "intro": "Sit. We have all the time in the world.",
+    "good": "Ah. A fine move.",
+    "bad": "Tsk. Did nobody teach you?",
+    "hang": "I shall be taking that.",
+    "queen": "Impossible. My queen!",
+    "check": "A check? How bold.",
+    "win": "Checkmate. As it was written.",
+    "lose": "At last... I may rest."
+  }
+}
