@@ -437,7 +437,7 @@ func _encounter() -> void:
 	if survived:
 		_react("angry", "bad")
 		_status.text = "You escaped the lasers."
-	elif cfg.mode in ["boss", "survival"]:
+	elif cfg.mode in ["boss", "survival", "chaos"]:
 		_end_game(-1, "struck down by the lasers")
 	else:
 		undos = 0
