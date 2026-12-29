@@ -11,6 +11,7 @@ var chosen := "grandmaster"
 var difficulty := 1
 var color := 1
 var fusion_clicks := {"levy": 0, "mittens": 0}
+var fusion_labels := {}
 
 
 func _ready() -> void:
@@ -141,11 +142,18 @@ func _opponent_order() -> Array:
 	return ids
 
 
+func _portrait_gui_input(event: InputEvent, id: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_portrait_tapped(id)
+
+
 func _portrait_tapped(id: String) -> void:
 	if Save.stats.get("secret_unlocked", false) or not fusion_clicks.has(id):
 		return
 	fusion_clicks[id] += 1
 	Audio.play("click")
+	if fusion_labels.has(id) and is_instance_valid(fusion_labels[id]):
+		fusion_labels[id].text = "Portrait clicks: %d/3" % fusion_clicks[id]
 	if fusion_clicks["levy"] >= 3 and fusion_clicks["mittens"] >= 3:
 		Save.stats.secret_unlocked = true
 		Save.write()
@@ -162,6 +170,7 @@ func _screen_play() -> void:
 
 
 func _screen_opponents() -> void:
+	fusion_labels.clear()
 	var v := _centre_column("Choose your opponent")
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(1180, 470)
@@ -178,12 +187,11 @@ func _screen_opponents() -> void:
 		var pic := Character.portrait(id, Vector2i(232, 250))
 		if id in ["levy", "mittens"]:
 			pic.mouse_filter = Control.MOUSE_FILTER_STOP
-			pic.gui_input.connect(func(e):
-				if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-					_portrait_tapped(id))
+			pic.gui_input.connect(_portrait_gui_input.bind(id))
 		card.add_child(pic)
 		if id in fusion_clicks and not Save.stats.get("secret_unlocked", false):
-			UIKit.label(card, "Portrait clicks: %d/3" % fusion_clicks[id], 13, Color(1, 0.75, 0.35))
+			var progress := UIKit.label(card, "Portrait clicks: %d/3" % fusion_clicks[id], 13, Color(1, 0.75, 0.35))
+			fusion_labels[id] = progress
 		var n := UIKit.label(card, d.name, 21)
 		n.custom_minimum_size.y = 30
 		UIKit.label(card, d.title, 15, d.color)
