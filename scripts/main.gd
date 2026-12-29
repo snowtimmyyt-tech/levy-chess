@@ -207,6 +207,7 @@ func _screen_modes() -> void:
 		["Classic Horror Chess", "A full match against the opponent of your choice.", goto.bind("play")],
 		["Survival", "Five opponents in a row, then harder. One loss ends the run. Best: %d" % Save.stats.best_survival, _start.bind("survival")],
 		["Boss Battles", "No undo. The lasers come for you, and losing to them loses the game.", goto.bind("bosses")],
+		["CHAOS HORROR: ALL QUEENS", "Every non-king piece becomes a queen. Lasers attack after every move. Maximum horror effects.", _start.bind("chaos")],
 		["Training", "Hints, unlimited undo, lessons and better-move advice.", _start.bind("training")],
 		["Puzzles", "Forced mates. Solved: %d of %d" % [Save.stats.solved.size(), Puzzles.LIST.size()], goto.bind("puzzles")],
 	]:
