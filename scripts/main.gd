@@ -10,6 +10,7 @@ var overlay: Control
 var chosen := "grandmaster"
 var difficulty := 1
 var color := 1
+var fusion_clicks := {"levy": 0, "mittens": 0}
 
 
 func _ready() -> void:
@@ -133,9 +134,28 @@ func _match_options(v: VBoxContainer) -> void:
 	_option(v, "Your colour", ["White", "Black", "Random"], [1, -1, 0].find(color), func(i): color = [1, -1, 0][i])
 
 
+func _opponent_order() -> Array:
+	var ids := Opponents.ORDER.duplicate()
+	if not Save.stats.get("secret_unlocked", false):
+		ids.erase("levy_mittensman")
+	return ids
+
+
+func _portrait_tapped(id: String) -> void:
+	if Save.stats.get("secret_unlocked", false) or not fusion_clicks.has(id):
+		return
+	fusion_clicks[id] += 1
+	Audio.play("click")
+	if fusion_clicks["levy"] >= 3 and fusion_clicks["mittens"] >= 3:
+		Save.stats.secret_unlocked = true
+		Save.write()
+		goto("opponents")
+
+
 func _screen_play() -> void:
 	var v := _centre_column("Classic Horror Chess")
-	_option(v, "Opponent", Opponents.ORDER.map(func(i): return Opponents.DATA[i].name), Opponents.ORDER.find(chosen), func(i): chosen = Opponents.ORDER[i])
+	var ids := _opponent_order()
+	_option(v, "Opponent", ids.map(func(i): return Opponents.DATA[i].name), maxi(0, ids.find(chosen)), func(i): chosen = ids[i])
 	_match_options(v)
 	UIKit.button(v, "Begin", _start.bind("classic"), 466)
 	UIKit.button(v, "Back", goto.bind("menu"), 466)
@@ -143,13 +163,27 @@ func _screen_play() -> void:
 
 func _screen_opponents() -> void:
 	var v := _centre_column("Choose your opponent")
-	var row := UIKit.hbox(v, 12)
-	for id in Opponents.ORDER:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1180, 470)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	scroll.add_child(row)
+	for id in _opponent_order():
 		var d: Dictionary = Opponents.DATA[id]
 		var card := UIKit.vbox(UIKit.panel(row), 6)
 		card.custom_minimum_size.x = 232
 		var pic := Character.portrait(id, Vector2i(232, 250))
+		if id in ["levy", "mittens"]:
+			pic.mouse_filter = Control.MOUSE_FILTER_STOP
+			pic.gui_input.connect(func(e):
+				if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+					_portrait_tapped(id))
 		card.add_child(pic)
+		if id in fusion_clicks and not Save.stats.get("secret_unlocked", false):
+			UIKit.label(card, "Portrait clicks: %d/3" % fusion_clicks[id], 13, Color(1, 0.75, 0.35))
 		var n := UIKit.label(card, d.name, 21)
 		n.custom_minimum_size.y = 30
 		UIKit.label(card, d.title, 15, d.color)
