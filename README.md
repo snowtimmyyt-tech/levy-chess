@@ -15,10 +15,12 @@ The .exe is not code-signed, so Windows SmartScreen may warn: choose *More info 
 
 ## What is in it
 - Full chess rules: castling, en passant, promotion, checkmate, stalemate, threefold, fifty moves, insufficient material
-- Five opponents (Cat, Watcher, Grandmaster, Nightmare, Executioner), three difficulties each
+- Original opponents: Cat, Watcher, Grandmaster, Nightmare and Executioner; plus Levy Rozman, Evil Levy, Mittens, Snow Leopard, Magnus, Evil Mittens and unlockable Levy Mittensman
+- Three difficulties per opponent, with distinct AI tuning and character dialogue
 - Move grades from engine analysis, with opponent reactions
 - Laser encounters with a different attack per opponent
-- Modes: Classic, Survival, Boss Battles, Training, Puzzles
+- Modes: Classic, Survival, Boss Battles, **Chaos Horror: All Queens**, Training, Puzzles
+- Chaos Horror turns every non-king piece on both sides into a queen, then launches a laser-dodge encounter after every move and forces the full horror effects
 - Saved settings and statistics (`%APPDATA%\Godot\app_userdata\Evil Chess`)
 
 ### Laser encounter rules
@@ -27,9 +29,10 @@ The .exe is not code-signed, so Windows SmartScreen may warn: choose *More info 
 | Classic | Your blunder, or your queen is taken | No more undo this match |
 | Survival | Same as Classic | Run ends |
 | Boss | After your 6th move, then on checking the boss or taking its queen | Match lost |
+| Chaos Horror | After every human move and AI reply | Match lost |
 | Training, Puzzles | Never | |
 
-After an encounter there is a cooldown of 6 of your moves (the queen trigger fires once per match).
+Classic and Survival have a 6-move player cooldown; the queen-capture trigger fires once per match. Chaos Horror deliberately has no cooldown.
 
 ## About the reference recording
 The development plan mentions a gameplay recording. It was not attached, so the layout follows the

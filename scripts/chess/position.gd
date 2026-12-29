@@ -135,6 +135,19 @@ func copy() -> ChessPosition:
 	return ChessPosition.new(fen())
 
 
+## Chaos rules: every non-king piece becomes a queen for both sides.
+## Kings remain kings so check, checkmate and king safety still work normally.
+func make_all_queens() -> void:
+	for square in 64:
+		var piece: int = board[square]
+		if piece != 0 and absi(piece) != KING:
+			board[square] = QUEEN * signi(piece)
+	castling = 0
+	ep = -1
+	halfmove = 0
+	_stack.clear()
+
+
 static func square_name(s: int) -> String:
 	return "abcdefgh"[s % 8] + str(s / 8 + 1)
 

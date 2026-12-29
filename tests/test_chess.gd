@@ -33,6 +33,21 @@ func _init() -> void:
 		check("unmake restores %s" % c[0], p.fen() == before)
 	check("insufficient K+B", ChessPosition.new("8/8/4k3/8/8/2B1K3/8/8 w - - 0 1").insufficient_material())
 	check("sufficient K+R", not ChessPosition.new("8/8/4k3/8/8/2R1K3/8/8 w - - 0 1").insufficient_material())
+	var chaos := ChessPosition.new()
+	chaos.make_all_queens()
+	var queen_count := 0
+	var king_count := 0
+	var other_count := 0
+	for piece in chaos.board:
+		if absi(piece) == ChessPosition.KING:
+			king_count += 1
+		elif absi(piece) == ChessPosition.QUEEN:
+			queen_count += 1
+		elif piece != 0:
+			other_count += 1
+	check("all-queens mode transforms every non-king piece", queen_count == 30 and king_count == 2 and other_count == 0)
+	check("all-queens mode removes castling and en passant", chaos.castling == 0 and chaos.ep == -1)
+	check("all-queens mode retains legal chess moves", not chaos.legal_moves().is_empty())
 	var ai := ChessAI.new()
 	var m := ChessPosition.new("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1")
 	var r := ai.choose(m, 3, 5000)

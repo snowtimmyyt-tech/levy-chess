@@ -5,7 +5,7 @@ const PATH := "user://save.cfg"
 
 var stats := {
 	"wins": 0, "losses": 0, "draws": 0, "played": 0,
-	"beaten": [], "highest_difficulty": 0, "best_survival": 0, "solved": [],
+	"beaten": [], "highest_difficulty": 0, "best_survival": 0, "solved": [], "secret_unlocked": false,
 }
 
 

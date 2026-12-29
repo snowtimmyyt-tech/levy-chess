@@ -25,7 +25,17 @@ func _player(bus: String) -> AudioStreamPlayer:
 
 func stream(n: String, loop: bool = false) -> AudioStreamWAV:
 	if not _streams.has(n):
-		var s: AudioStreamWAV = load("res://assets/audio/%s.wav" % n)
+		var path := "res://assets/audio/%s.wav" % n
+		if not ResourceLoader.exists(path) and n.begins_with("voice_"):
+			var character := n.trim_prefix("voice_")
+			var fallback := {
+				"levy": "voice_grandmaster", "magnus": "voice_grandmaster",
+				"evil_levy": "voice_nightmare", "evil_mittens": "voice_nightmare",
+				"levy_mittensman": "voice_nightmare", "mittens": "voice_cat",
+				"snow_leopard": "voice_watcher"
+			}.get(character, "voice_grandmaster")
+			path = "res://assets/audio/%s.wav" % fallback
+		var s: AudioStreamWAV = load(path)
 		if loop:
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			s.loop_end = int(s.get_length() * s.mix_rate)

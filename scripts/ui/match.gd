@@ -5,7 +5,7 @@ extends Control
 signal leave(where: String, config: Dictionary)
 
 const HUMAN_ENCOUNTER_COOLDOWN := 6
-const UNDOS := {"classic": 3, "training": 9999, "survival": 0, "boss": 0, "puzzle": 9999}
+const UNDOS := {"classic": 3, "training": 9999, "survival": 0, "boss": 0, "chaos": 0, "puzzle": 9999}
 const LESSONS := [
 	"Fight for the centre. Pawns on e4/d4 (or e5/d5) give your pieces room.",
 	"Develop knights and bishops before moving the same piece twice.",
@@ -60,8 +60,11 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	opp = cfg.opponent
+	fx.force_horror = cfg.mode == "chaos"
 	var puzzle: bool = cfg.mode == "puzzle"
 	pos = ChessPosition.new(Puzzles.LIST[cfg.puzzle].fen if puzzle else cfg.get("fen", ChessPosition.START_FEN))
+	if cfg.mode == "chaos":
+		pos.make_all_queens()
 	human = pos.turn if puzzle else cfg.get("color", 1)
 	keys = [pos.key()]
 	undos = UNDOS[cfg.mode]
@@ -73,6 +76,10 @@ func _ready() -> void:
 	board.yaw = 0.0
 	board.sync(pos)
 	board.square_clicked.connect(_on_square)
+	if cfg.mode == "chaos":
+		fx.blackout(0.25)
+		fx.glitch(1.0)
+		Audio.play("laser")
 	Audio.music("music_game")
 	fx.glitch(0.7)
 	if puzzle:
@@ -94,7 +101,7 @@ func _build_hud() -> void:
 	var v := UIKit.vbox(_side, 8)
 	var d: Dictionary = Opponents.DATA[opp]
 	UIKit.title(v, d.name, 30)
-	var mode_name: String = {"classic": "Classic Horror Chess", "training": "Training", "survival": "Survival - stage %d" % (cfg.get("stage", 0) + 1), "boss": "Boss Battle", "puzzle": "Puzzle"}[cfg.mode]
+	var mode_name: String = {"classic": "Classic Horror Chess", "training": "Training", "survival": "Survival - stage %d" % (cfg.get("stage", 0) + 1), "boss": "Boss Battle", "chaos": "ALL QUEENS • LASER HORROR", "puzzle": "Puzzle"}[cfg.mode]
 	UIKit.label(v, "%s  •  %s" % [mode_name, Opponents.DIFFICULTY[cfg.difficulty]], 15, Color(0.7, 0.55, 0.55))
 	_portrait = Character.portrait(opp, Vector2i(400, 270))
 	v.add_child(_portrait)
@@ -234,6 +241,7 @@ func _stop_thread() -> void:
 
 
 func _exit_tree() -> void:
+	fx.force_horror = false
 	_stop_thread()
 	board.interactive = false
 	board.clear_marks()
@@ -304,6 +312,10 @@ func _apply(m: int) -> Dictionary:
 	if pos.in_check():
 		Audio.play("check")
 		fx.glitch(0.4)
+	if cfg.mode == "chaos":
+		fx.glitch(0.22)
+		Audio.play("laser", 1.0, -12)
+		board.shake = 0.18
 	_refresh()
 	return info
 
@@ -356,7 +368,9 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition) -> voi
 	_refresh()
 	if outcome() == "" and cfg.mode != "training":
 		var reason := ""
-		if cfg.mode == "boss":
+		if cfg.mode == "chaos":
+			reason = "chaos"
+		elif cfg.mode == "boss":
 			if history.size() >= 11 and encounters_run == 0:
 				reason = "boss"
 			elif since_encounter >= HUMAN_ENCOUNTER_COOLDOWN and (pos.in_check() or info.victim == ChessPosition.QUEEN):
@@ -379,7 +393,12 @@ func _on_ai_move(r: Dictionary) -> void:
 	elif pos.in_check():
 		_react("angry", "check")
 	# Losing the queen triggers one encounter per match.
-	if info.victim == ChessPosition.QUEEN and not queen_triggered and outcome() == "" and cfg.mode not in ["training", "puzzle"]:
+	if cfg.mode == "chaos" and outcome() == "":
+		fx.glitch(0.45)
+		await _encounter()
+		if over or not is_inside_tree():
+			return
+	elif info.victim == ChessPosition.QUEEN and not queen_triggered and outcome() == "" and cfg.mode not in ["training", "puzzle"]:
 		queen_triggered = true
 		await _encounter()
 		if over or not is_inside_tree():
@@ -418,7 +437,7 @@ func _encounter() -> void:
 	if survived:
 		_react("angry", "bad")
 		_status.text = "You escaped the lasers."
-	elif cfg.mode in ["boss", "survival"]:
+	elif cfg.mode in ["boss", "survival", "chaos"]:
 		_end_game(-1, "struck down by the lasers")
 	else:
 		undos = 0
@@ -596,7 +615,7 @@ func _show_results(why: String) -> void:
 				parts.append("%s %d" % [g, grades[g]])
 		UIKit.label(v, ",  ".join(parts), 16, Color(0.8, 0.7, 0.7))
 		var s: Dictionary = Save.stats
-		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of 5 beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.size()], 15, Color(0.7, 0.6, 0.6))
+		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of %d opponents beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.size(), Opponents.ORDER.size()], 15, Color(0.7, 0.6, 0.6))
 	var next := cfg.duplicate()
 	if cfg.mode == "survival" and result >= 0:
 		if result > 0:
