@@ -615,7 +615,7 @@ func _show_results(why: String) -> void:
 				parts.append("%s %d" % [g, grades[g]])
 		UIKit.label(v, ",  ".join(parts), 16, Color(0.8, 0.7, 0.7))
 		var s: Dictionary = Save.stats
-		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of 5 beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.size()], 15, Color(0.7, 0.6, 0.6))
+		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of %d opponents beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.size(), Opponents.ORDER.size()], 15, Color(0.7, 0.6, 0.6))
 	var next := cfg.duplicate()
 	if cfg.mode == "survival" and result >= 0:
 		if result > 0:
