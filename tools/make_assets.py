@@ -111,6 +111,9 @@ for name, a, b_, d in [("voice_grandmaster", 150, 120, .4), ("voice_nightmare", 
 
 save("splat", decay(lowpass(noise(.4), 14) * 3 + sweep(140, 45, .4), 11), .7)
 
+beat = decay(sine(55, .3), 16)
+save("heartbeat", np.concatenate([beat, np.zeros(int(SR * .06)), beat * .7, np.zeros(int(SR * .2))]), .9)
+
 # Icon: a black crowned king with red eyes.
 S = 256
 im = Image.new("RGBA", (S, S), (0, 0, 0, 0)); g = ImageDraw.Draw(im)

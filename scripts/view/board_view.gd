@@ -22,6 +22,12 @@ var _sun: DirectionalLight3D
 var _anim: Tween
 var _check_sq := -1
 var _mated_sq := -1
+var _dark_tile: StandardMaterial3D
+var _light_tile: StandardMaterial3D
+var _coords: Array = []
+var _back: DirectionalLight3D
+const THEMES := [[Color(0.16, 0.36, 0.2), Color(0.72, 0.74, 0.62)], [Color(0.33, 0.17, 0.08), Color(0.78, 0.62, 0.42)],
+	[Color(0.12, 0.22, 0.42), Color(0.62, 0.7, 0.8)], [Color(0.2, 0.02, 0.04), Color(0.55, 0.52, 0.5)]]
 var hunter := 0 # colour whose captures are done by the opponent's hand and eyes
 var hunter_color := Color(0.8, 0.1, 0.1)
 var blood_id := "" # whose blood settings apply
@@ -38,6 +44,8 @@ func _ready() -> void:
 	green.roughness = 0.6
 	var white := green.duplicate()
 	white.albedo_color = Color(0.72, 0.74, 0.62)
+	_dark_tile = green
+	_light_tile = white
 	var tile := BoxMesh.new()
 	tile.size = Vector3(1, 0.2, 1)
 	for sq in 64:
@@ -70,7 +78,8 @@ func _ready() -> void:
 	_sun.rotation = Vector3(-0.95, 0.5, 0)
 	_sun.light_energy = 0.6
 	add_child(_sun)
-	var back := DirectionalLight3D.new()
+	_back = DirectionalLight3D.new()
+	var back := _back
 	back.rotation = Vector3(-0.35, PI + 0.3, 0)
 	back.light_color = Color(0.9, 0.15, 0.2)
 	back.light_energy = 0.25
@@ -90,6 +99,20 @@ func _ready() -> void:
 	camera.fov = 45
 	add_child(camera)
 	set_quality(Settings.value("quality"))
+	apply_look()
+	Settings.changed.connect(apply_look)
+
+
+## Board colours, coordinates and horror-mode lighting.
+func apply_look() -> void:
+	var theme: Array = THEMES[Settings.value("board_theme")]
+	_dark_tile.albedo_color = theme[0]
+	_light_tile.albedo_color = theme[1]
+	for l in _coords:
+		l.visible = Settings.value("coords")
+	var dark: bool = Settings.value("horror_mode")
+	_sun.light_energy = 0.28 if dark else 0.6
+	_back.light_energy = 0.55 if dark else 0.25
 
 
 func set_quality(q: int) -> void:
@@ -112,6 +135,7 @@ func _label(text: String, p: Vector3) -> void:
 	l.position = p
 	l.rotation.x = -PI / 2
 	l.modulate = Color(0.75, 0.6, 0.55)
+	_coords.append(l)
 	add_child(l)
 
 
@@ -154,12 +178,13 @@ func animate(pos: ChessPosition, m: int) -> void:
 	var a := square_pos(from)
 	var b := square_pos(to)
 	var path := func(k: float): mover.position = a.lerp(b, k) + Vector3(0, sin(PI * k) * hop, 0)
-	_anim.tween_method(path, 0.0, 1.0, 0.38).set_trans(Tween.TRANS_SINE)
+	var time: float = [0.65, 0.38, 0.18][Settings.value("speed")]
+	_anim.tween_method(path, 0.0, 1.0, time).set_trans(Tween.TRANS_SINE)
 	if flag == ChessPosition.F_CASTLE:
 		var rf := to + 1 if to > from else to - 2
 		var rt := to - 1 if to > from else to + 1
-		_anim.parallel().tween_property(pieces[rf], "position", square_pos(rt), 0.38)
-	await get_tree().create_timer(0.38).timeout
+		_anim.parallel().tween_property(pieces[rf], "position", square_pos(rt), time)
+	await get_tree().create_timer(time).timeout
 	if victim and is_instance_valid(victim):
 		burst(square_pos(victim_sq), Color(0.9, 0.05, 0.05) if pos.board[victim_sq] < 0 else Color(0.9, 0.85, 0.7))
 		if turn == hunter:
@@ -365,6 +390,9 @@ func _process(delta: float) -> void:
 		base = Vector3(0, 4.4, 9.0)
 		angle = sin(_t * 0.09) * 0.7
 		look = Vector3(0, 0.3, 0)
+	elif Settings.value("camera_view") == 1:
+		base = Vector3(0, 11.8, 0.9)
+		look = Vector3(0, 0, 0.1)
 	var p := base.rotated(Vector3.UP, angle)
 	camera.position = p
 	camera.look_at_from_position(p, look.rotated(Vector3.UP, angle if flipped else 0.0))
@@ -376,7 +404,7 @@ func _process(delta: float) -> void:
 		camera.v_offset = 0
 	shake = lerpf(shake, 0.0, minf(1.0, delta * 6))
 	var flicker := 1.0
-	if Settings.value("horror") and randf() < 0.012:
+	if Settings.scary() and randf() < (0.05 if Settings.value("horror_mode") else 0.012):
 		flicker = 0.2
 	_lamp.light_energy = (2.3 + sin(_t * 2.1) * 0.8) * flicker
 	_king_light.light_energy = 2.0 + sin(_t * 9) * 1.5

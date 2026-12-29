@@ -50,17 +50,17 @@ func _ready() -> void:
 
 
 func glitch(strength: float = 1.0) -> void:
-	if Settings.value("horror"):
+	if Settings.scary():
 		_glitch = strength
 		Audio.play("glitch", 1.0, -8)
 
 
 func flash(strength: float = 0.5) -> void:
-	_flash = strength if Settings.value("horror") else strength * 0.25
+	_flash = strength if Settings.scary() else strength * 0.25
 
 
 func blackout(strength: float = 0.9) -> void:
-	_dark = strength if Settings.value("horror") else 0.0
+	_dark = strength if Settings.scary() else 0.0
 
 
 ## Blood on the screen itself, only at the higher amounts. Stays at the edges
@@ -88,7 +88,7 @@ func splatter(colour: Color, power: float) -> void:
 
 
 func jumpscare(opponent: String) -> void:
-	if not Settings.value("horror") or _scare:
+	if not Settings.scary() or not Settings.value("jumpscares") or _scare:
 		return
 	var holder := CenterContainer.new()
 	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -118,4 +118,4 @@ func _process(delta: float) -> void:
 	_mat.set_shader_parameter("glitch", _glitch)
 	_mat.set_shader_parameter("flash", _flash)
 	_mat.set_shader_parameter("dark", _dark)
-	_mat.set_shader_parameter("vignette", 0.75 if Settings.value("horror") else 0.3)
+	_mat.set_shader_parameter("vignette", 1.25 if Settings.value("horror_mode") else (0.75 if Settings.scary() else 0.3))

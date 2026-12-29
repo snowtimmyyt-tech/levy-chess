@@ -4,7 +4,7 @@ Run on Linux with Godot 4.3 and software rendering.
 
 ```
 godot --headless -s tests/test_chess.gd          # 20 checks, 0 failures
-godot -s tests/test_game.gd -- shots=some/dir    # 120 checks, 0 failures (needs a display)
+godot -s tests/test_game.gd -- shots=some/dir    # 139 checks, 0 failures (needs a display)
 ```
 
 | Item | Result | How |
@@ -23,6 +23,7 @@ godot -s tests/test_game.gd -- shots=some/dir    # 120 checks, 0 failures (needs
 | Blood, hand capture, board deletion | Pass | Stains appear; amount and colour work per character and are saved; a deleted game is not recorded |
 | Mr. Gambit cheating | Pass | Illegal and double moves forced on; his king stays safe, undo is blocked past a double |
 | Cheat mode | Pass | Player abilities work, opponents protest and lose theirs, games are not recorded |
+| In-game cheats button, Laser all, horror mode, new settings | Pass | Each cheat button present; every settings tab fits at 1600x900 |
 | Voices | Partly | The right text is sent to speech; no audio was heard, as there are no system voices here |
 | Settings and progress saving | Pass | Written and read back |
 | Exported game data | Pass | The .exe's embedded pack loaded and ran under Linux Godot without script errors |

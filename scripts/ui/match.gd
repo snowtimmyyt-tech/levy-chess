@@ -49,6 +49,8 @@ var cheat_tool := ""       # "illegal" or "zap" while choosing squares
 var double_armed := false
 var pending_san := ""
 var _cheat_bar: Control
+var _cheat_button: Button
+var _scare_in := 9.0
 var illegal_chance := 0.08  # Mr. Gambit cheats, per turn
 var double_chance := 0.07
 var cheat_after := 6        # plies before he dares
@@ -161,6 +163,9 @@ func _build_hud() -> void:
 	_hint = UIKit.button(row, "Hint", hint, 128)
 	_hint.visible = cfg.mode in ["training", "puzzle"]
 	UIKit.button(row, "Restart", func(): leave.emit("match", cfg), 128)
+	if cfg.mode != "puzzle":
+		_cheat_button = UIKit.button(v, "Cheats", toggle_cheats, 400)
+		_cheat_button.name = "cheats_toggle"
 	UIKit.button(v, "Menu", _pause, 400)
 	if cfg.mode == "training":
 		var box := UIKit.panel(self)
@@ -194,7 +199,7 @@ func _refresh() -> void:
 		var h: Dictionary = history[i]
 		if i % 2 == 0:
 			text += "\n%d.  " % (i / 2 + 1)
-		text += h.san + ("" if h.grade == "" else " [color=#%s]%s[/color]" % [_grade_color(h.grade).to_html(false), _symbol(h.grade)]) + "     "
+		text += h.san + ("" if h.grade == "" or not Settings.value("show_grades") else " [color=#%s]%s[/color]" % [_grade_color(h.grade).to_html(false), _symbol(h.grade)]) + "     "
 	_moves.text = text.strip_edges()
 	_undo.disabled = over or busy or undos <= 0 or history.size() - 2 < undo_floor
 	_undo.text = "Undo" if undos > 100 or undos <= 0 else "Undo (%d)" % undos
@@ -321,7 +326,7 @@ func _on_square(sq: int) -> void:
 		selected = sq
 		Audio.play("click", 1.3, -8)
 		board.mark(sq, Color(1, 0.9, 0.2, 0.45))
-		for m in pos.legal_moves():
+		for m in (pos.legal_moves() if Settings.value("show_moves") else []):
 			if ChessPosition.m_from(m) == sq:
 				var to := ChessPosition.m_to(m)
 				if pos.board[to] != 0:
@@ -733,7 +738,15 @@ func _grunt(db: float = 0.0) -> void:
 		Audio.voice(opp, db)
 
 
+func toggle_cheats() -> void:
+	Settings.set_value("cheats", not Settings.value("cheats"))
+
+
 func _cheats_changed() -> void:
+	_grade.visible = Settings.value("show_grades")
+	_refresh()
+	if _cheat_button:
+		_cheat_button.text = "Turn cheats OFF" if _cheats_on() else "Cheats"
 	if not _cheats_on():
 		cheat_tool = ""
 		double_armed = false
@@ -741,6 +754,7 @@ func _cheats_changed() -> void:
 			_cheat_bar.queue_free()
 			_cheat_bar = null
 		return
+	cheated = true
 	charge = -1
 	_banner.text = ""
 	if _cheat_bar:
@@ -753,6 +767,7 @@ func _cheats_changed() -> void:
 	UIKit.button(v, "Move twice", arm_double, 180)
 	UIKit.button(v, "All queens", all_queens, 180)
 	UIKit.button(v, "Laser a piece", func(): _pick_tool("zap"), 180)
+	UIKit.button(v, "Laser ALL", laser_all, 180)
 	UIKit.button(v, "Delete board", delete_by_player, 180)
 
 
@@ -859,6 +874,7 @@ func _magic(change: Callable) -> bool:
 		return false
 	change.call(pos)
 	pos._stack.clear()
+	pos.ep = -1 # a removed pawn must not be capturable en passant
 	if checks:
 		pos.turn = -human
 		pos.ep = -1
@@ -894,6 +910,31 @@ func zap(sq: int) -> void:
 		_next_turn()
 
 
+## Every enemy piece except the king, all at once.
+func laser_all() -> void:
+	if not _ready_to_cheat():
+		return
+	var targets: Array = range(64).filter(func(s): return pos.board[s] * human < 0 and absi(pos.board[s]) != ChessPosition.KING)
+	if targets.is_empty():
+		_status.text = "Nothing left to laser."
+		return
+	if _magic(func(p: ChessPosition):
+			for s in targets:
+				p.board[s] = 0):
+		board.hunter = human
+		for s in targets:
+			var at := BoardView.square_pos(s)
+			board.eye_beams(at)
+			board.burst(at, Color(1, 0.3, 0.05), 24)
+			board.blood(at)
+		board.hunter = -human
+		board.shake = 0.7
+		fx.flash(0.6)
+		Audio.play("hit")
+		_protest()
+		_next_turn()
+
+
 func delete_by_player() -> void:
 	if not _ready_to_cheat():
 		return
@@ -910,6 +951,32 @@ func delete_by_player() -> void:
 	await get_tree().create_timer(1.6).timeout
 	if is_inside_tree():
 		_show_results("you deleted the board")
+
+
+# ---- horror mode: things happen while you think ------------------------------
+
+func _process(delta: float) -> void:
+	if not Settings.value("horror_mode") or over or is_instance_valid(encounter) or _dialog:
+		return
+	_scare_in -= delta
+	if _scare_in <= 0:
+		_scare_in = randf_range(8.0, 20.0)
+		horror_event(randf())
+
+
+func horror_event(roll: float) -> void:
+	if roll < 0.35:
+		Audio.play("heartbeat")
+		fx.blackout(0.7)
+	elif roll < 0.65:
+		Audio.play("heartbeat", 1.3)
+		fx.glitch(0.8)
+		_character.set_mood("threat")
+	elif roll < 0.85:
+		fx.flash(0.3)
+		Audio.speak(["behind you", "your move", "do not look away", "he sees you"][randi() % 4], "executioner", false)
+	else:
+		fx.jumpscare(opp)
 
 
 # ---- puzzles ----------------------------------------------------------------

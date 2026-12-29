@@ -73,11 +73,16 @@ A cheat never touches your king or queen with an illegal move, and never mates y
 You cannot undo past a double move.
 
 ## Cheats and voices
-**Settings → Cheats → Cheat mode:** opponents lose their abilities and you get them as buttons: illegal move,
-move twice, all queens, laser a piece, delete board. They protest out loud. Those games are not saved.
+Press **Cheats** during a game (or use Settings → Cheats): opponents lose their abilities and you get buttons:
+illegal move, move twice, all queens, laser a piece, laser all, delete board. They protest out loud. Those games are not saved.
 
 **Voices** (Settings → General) reads character lines and warnings aloud using the voices installed in
 Windows. Custom characters can set `speech_pitch` and `speech_rate`.
+
+## Horror mode
+Settings → Horror → Horror MODE: darker red fog, dimmer flickering lights, and every so often a heartbeat,
+blackout, whisper or jumpscare while you think. Jumpscares can be turned off separately.
+Other settings: board colour, camera view, piece speed, board letters, legal move dots, move grades, voice volume.
 
 ## About the reference recording
 The development plan mentions a gameplay recording. It was not attached, so the layout follows the

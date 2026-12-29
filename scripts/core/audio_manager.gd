@@ -79,7 +79,7 @@ func speak(text: String, id: String = "", interrupt: bool = true) -> void:
 		return
 	var d: Dictionary = Opponents.DATA.get(id, {})
 	var index := maxi(0, Opponents.ORDER.find(id)) % voices.size()
-	var volume := int(100 * Settings.value("master") * Settings.value("sfx"))
+	var volume := int(100 * Settings.value("master") * Settings.value("voice_volume"))
 	if interrupt:
 		DisplayServer.tts_stop()
 	DisplayServer.tts_speak(words, voices[index], volume, d.get("speech_pitch", 1.0), d.get("speech_rate", 1.0), 0, false)

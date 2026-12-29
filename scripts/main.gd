@@ -45,6 +45,11 @@ func _ready() -> void:
 
 func _apply_quality(e: Environment) -> void:
 	e.glow_enabled = Settings.value("quality") >= 1
+	var dark: bool = Settings.value("horror_mode")
+	e.fog_enabled = dark
+	e.fog_light_color = Color(0.16, 0.0, 0.01)
+	e.fog_density = 0.035
+	e.ambient_light_energy = 0.35 if dark else 0.8
 	board.set_quality(Settings.value("quality"))
 
 
@@ -217,42 +222,69 @@ func _screen_puzzles() -> void:
 	UIKit.button(v, "Back", goto.bind("modes"), 460)
 
 
-## Two tabs: General and Cheats.
+func _tab(tabs: TabContainer, title: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.name = title
+	v.add_theme_constant_override("separation", 6)
+	tabs.add_child(v)
+	return v
+
+
+func _toggle(v: VBoxContainer, caption: String, key: String) -> OptionButton:
+	return _option(v, caption, ["Off", "On"], int(Settings.value(key)), func(i): Settings.set_value(key, i == 1))
+
+
+func _choice(v: VBoxContainer, caption: String, key: String, items: Array) -> void:
+	_option(v, caption, items, Settings.value(key), func(i): Settings.set_value(key, i))
+
+
+func _slider(v: VBoxContainer, caption: String, key: String, low: float, high: float) -> void:
+	var row := UIKit.hbox(v, 16)
+	var l := UIKit.label(row, caption, 19, UIKit.INK, false)
+	l.custom_minimum_size.x = 210
+	var h := HSlider.new()
+	h.min_value = low
+	h.max_value = high
+	h.step = 0.05
+	h.value = Settings.value(key)
+	h.custom_minimum_size = Vector2(240, 30)
+	h.value_changed.connect(func(x): Settings.set_value(key, x))
+	row.add_child(h)
+
+
 func _settings_widgets(box: VBoxContainer) -> void:
 	var tabs := TabContainer.new()
 	tabs.name = "tabs"
 	box.add_child(tabs)
-	var v := VBoxContainer.new()
-	v.name = "General"
-	v.add_theme_constant_override("separation", 3)
-	tabs.add_child(v)
-	var cheats := VBoxContainer.new()
-	cheats.name = "Cheats"
-	cheats.add_theme_constant_override("separation", 10)
-	tabs.add_child(cheats)
-	_option(cheats, "Cheat mode", ["Off", "On"], int(Settings.value("cheats")), func(i): Settings.set_value("cheats", i == 1)).name = "cheat_mode"
-	var about := UIKit.label(cheats, "On: opponents lose their abilities (no cheating, lasers, all-queens or board deleting) and YOU get them, as buttons during a match. Games with cheats are not saved to your record. Puzzles are unaffected.", 16)
+	var video := _tab(tabs, "Video")
+	_option(video, "Resolution", Settings.RESOLUTIONS.map(func(r): return "%d x %d" % [r.x, r.y]), Settings.value("resolution"), func(i): Settings.set_value("resolution", i))
+	_option(video, "Display", ["Windowed", "Fullscreen"], int(Settings.value("fullscreen")), func(i): Settings.set_value("fullscreen", i == 1))
+	_choice(video, "Graphics quality", "quality", ["Low", "Medium", "High"])
+	_toggle(video, "VSync", "vsync")
+	var sound := _tab(tabs, "Sound")
+	_slider(sound, "Master volume", "master", 0.0, 1.0)
+	_slider(sound, "Music volume", "music", 0.0, 1.0)
+	_slider(sound, "Sound effects", "sfx", 0.0, 1.0)
+	_toggle(sound, "Voices", "voices")
+	_slider(sound, "Voice volume", "voice_volume", 0.0, 1.0)
+	var game := _tab(tabs, "Game")
+	_choice(game, "Board colour", "board_theme", ["Green", "Wood", "Blue", "Blood and bone"])
+	_choice(game, "Camera view", "camera_view", ["Angled", "Top down"])
+	_choice(game, "Piece speed", "speed", ["Slow", "Normal", "Fast"])
+	_toggle(game, "Board letters", "coords")
+	_toggle(game, "Show legal moves", "show_moves")
+	_toggle(game, "Move grades", "show_grades")
+	_slider(game, "Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0)
+	var horror := _tab(tabs, "Horror")
+	_toggle(horror, "Horror MODE", "horror_mode").name = "horror_mode"
+	_toggle(horror, "Horror effects", "horror")
+	_toggle(horror, "Jumpscares", "jumpscares")
+	_toggle(horror, "Camera shake", "shake")
+	_blood_widgets(horror)
+	var cheats := _tab(tabs, "Cheats")
+	_toggle(cheats, "Cheat mode", "cheats").name = "cheat_mode"
+	var about := UIKit.label(cheats, "On: opponents lose their abilities and YOU get them. There is also a Cheats button inside every game. Games with cheats are not saved to your record.", 16)
 	about.custom_minimum_size.x = 466
-	_option(v, "Resolution", Settings.RESOLUTIONS.map(func(r): return "%d x %d" % [r.x, r.y]), Settings.value("resolution"), func(i): Settings.set_value("resolution", i))
-	_option(v, "Display", ["Windowed", "Fullscreen"], int(Settings.value("fullscreen")), func(i): Settings.set_value("fullscreen", i == 1))
-	_option(v, "Graphics quality", ["Low", "Medium", "High"], Settings.value("quality"), func(i): Settings.set_value("quality", i))
-	for s in [["VSync", "vsync"], ["Camera shake", "shake"], ["Horror effects", "horror"], ["Voices", "voices"]]:
-		var key: String = s[1]
-		_option(v, s[0], ["Off", "On"], int(Settings.value(key)), func(i): Settings.set_value(key, i == 1))
-	_blood_widgets(v)
-	for s in [["Master volume", "master", 0.0, 1.0], ["Music volume", "music", 0.0, 1.0], ["Sound effects", "sfx", 0.0, 1.0], ["Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0]]:
-		var row := UIKit.hbox(v, 16)
-		var l := UIKit.label(row, s[0], 19, UIKit.INK, false)
-		l.custom_minimum_size.x = 210
-		var h := HSlider.new()
-		h.min_value = s[2]
-		h.max_value = s[3]
-		h.step = 0.05
-		h.value = Settings.value(s[1])
-		h.custom_minimum_size = Vector2(240, 30)
-		var key: String = s[1]
-		h.value_changed.connect(func(x): Settings.set_value(key, x))
-		row.add_child(h)
 
 
 ## Blood amount and colour, for everyone or for one character.

@@ -277,8 +277,13 @@ func _run() -> void:
 	main.goto("settings")
 	await wait(0.4)
 	tabs = main.screen.find_child("tabs", true, false)
-	check("Cheats tab exists", tabs != null and tabs.get_child(1).name == "Cheats")
-	tabs.current_tab = 1
+	var titles: Array = tabs.get_children().map(func(c): return str(c.name))
+	check("settings tabs", titles == ["Video", "Sound", "Game", "Horror", "Cheats"])
+	for i in titles.size():
+		tabs.current_tab = i
+		await shot("17_tab_" + titles[i])
+		check(titles[i] + " tab fits", main.screen.find_children("*", "PanelContainer", true, false)[0].size.y <= 900)
+	tabs.current_tab = 4
 	await shot("15_cheats_tab")
 	settings.set_value("cheats", true)
 	var audio := root.get_node("Audio")
@@ -329,6 +334,56 @@ func _run() -> void:
 	check("boss gets no abilities", cb.charge == -1 and cb.ascended == 0 and cb.encounters_run == 0)
 	settings.set_value("cheats", false)
 	check("cheat buttons go away", cb._cheat_bar == null)
+
+	# Cheats button inside a game, Laser ALL, and the new settings.
+	main.goto("match", {"mode": "classic", "opponent": "cat", "difficulty": 0, "color": 1})
+	var la = main.screen
+	await until(func(): return not la.busy)
+	button(la, "cheats_toggle").pressed.emit()
+	await wait(0.2)
+	check("in-game button turns cheats on", la._cheat_bar != null and settings.value("cheats"))
+	for label in ["Illegal move", "Move twice", "All queens", "Laser a piece", "Laser ALL", "Delete board"]:
+		check("in-game cheat '%s'" % label, button(la, label) != null)
+	button(la, "Laser ALL").pressed.emit()
+	var left: Array = Array(la.pos.board).filter(func(x): return x < 0)
+	check("Laser ALL leaves only their king", left == [-6])
+	await wait(0.4)
+	await shot("18_laser_all")
+	check("game goes on", await until(func(): return not la.busy and not la.over))
+	button(la, "cheats_toggle").pressed.emit()
+	await wait(0.2)
+	check("in-game button turns cheats off", la._cheat_bar == null)
+	# Removing a pawn that could be taken en passant must not leave a ghost.
+	settings.set_value("cheats", true)
+	main.goto("match", {"mode": "classic", "opponent": "cat", "difficulty": 0, "color": 1, "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"})
+	la = main.screen
+	await until(func(): return not la.busy)
+	la.zap(ChessPosition.parse_square("d5"))
+	await until(func(): return not la.busy)
+	la.pos.legal_moves()
+	check("no ghost pawn after laser", la.pos.board[ChessPosition.parse_square("d5")] == 0)
+	settings.set_value("cheats", false)
+	# Horror mode and the look settings.
+	settings.set_value("horror_mode", true)
+	settings.set_value("board_theme", 2)
+	settings.set_value("camera_view", 1)
+	settings.set_value("coords", false)
+	settings.set_value("show_moves", false)
+	main.goto("match", {"mode": "classic", "opponent": "frostbite", "difficulty": 0, "color": 1})
+	la = main.screen
+	await until(func(): return not la.busy)
+	la.board.square_clicked.emit(12)
+	await wait(0.2)
+	check("legal move dots can be hidden", la.board._marks.get_child_count() == 1)
+	check("board letters can be hidden", not la.board._coords[0].visible)
+	for roll in [0.1, 0.5, 0.7, 0.9]:
+		la.horror_event(roll)
+		await wait(0.2)
+	await wait(1.2)
+	await shot("19_horror_mode")
+	check("horror mode survives its events", not la.over)
+	for k in ["horror_mode", "board_theme", "camera_view", "coords", "show_moves"]:
+		settings.set_value(k, settings.DEFAULTS[k])
 
 	# Classic match: real clicks, grading, AI reply, undo.
 	main.goto("match", {"mode": "classic", "opponent": "grandmaster", "difficulty": 0, "color": 1})

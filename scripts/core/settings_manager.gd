@@ -13,7 +13,9 @@ const DEFAULTS := {
 	"resolution": 1, "fullscreen": false, "quality": 2, "vsync": true,
 	"master": 0.8, "music": 0.6, "sfx": 0.8,
 	"shake": true, "horror": true,
-	"voices": true, "cheats": false,
+	"voices": true, "voice_volume": 1.0, "cheats": false,
+	"horror_mode": false, "jumpscares": true, "show_moves": true, "show_grades": true,
+	"coords": true, "board_theme": 0, "camera_view": 0, "speed": 1,
 	"blood_amount": 2, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0,
 }
 
@@ -31,6 +33,11 @@ func _ready() -> void:
 
 func value(k: String):
 	return data[k]
+
+
+## Horror mode brings the horror effects with it.
+func scary() -> bool:
+	return data.horror or data.horror_mode
 
 
 func set_value(k: String, v) -> void:
@@ -53,6 +60,9 @@ func load_settings() -> void:
 		data.blood_amount = 0
 	data.blood_amount = clampi(data.blood_amount, 0, BLOOD_AMOUNTS.size() - 1)
 	data.blood_color = clampi(data.blood_color, 0, BLOOD_COLORS.size() - 1)
+	data.board_theme = clampi(data.board_theme, 0, 3)
+	data.camera_view = clampi(data.camera_view, 0, 1)
+	data.speed = clampi(data.speed, 0, 2)
 	data.resolution = clampi(data.resolution, 0, RESOLUTIONS.size() - 1)
 
 
