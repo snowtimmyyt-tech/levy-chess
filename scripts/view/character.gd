@@ -23,7 +23,13 @@ func _init(opponent: String = "grandmaster") -> void:
 
 
 func _face(expression: String) -> Texture2D:
-	return load("res://assets/portraits/%s_%s.svg" % [id, expression])
+	var requested := "res://assets/portraits/%s_%s.svg" % [id, expression]
+	if ResourceLoader.exists(requested):
+		return load(requested)
+	var idle := "res://assets/portraits/%s_idle.svg" % id
+	if ResourceLoader.exists(idle):
+		return load(idle)
+	return load("res://assets/portraits/grandmaster_%s.svg" % expression)
 
 
 func set_mood(m: String, seconds: float = 2.6) -> void:
