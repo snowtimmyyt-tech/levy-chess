@@ -1,7 +1,7 @@
 class_name Opponents
 extends RefCounted
 
-const ORDER := ["grandmaster", "nightmare", "watcher", "cat", "executioner"]
+const ORDER := ["grandmaster", "nightmare", "watcher", "cat", "executioner", "levy", "evil_levy", "mittens", "snow_leopard", "magnus", "evil_mittens", "levy_mittensman"]
 const DIFFICULTY := ["Easy", "Normal", "Hard"]
 const DATA := {
 	"cat": {
@@ -33,6 +33,49 @@ const DATA := {
 		"color": Color(0.85, 0.05, 0.02), "attack": "guillotine",
 		"bio": "Says little. Calculates further than the others. The axe is real.",
 		"lines": {"intro": "Kneel.", "good": "...", "bad": "Closer to the block.", "hang": "Forfeit.", "queen": "ENOUGH.", "check": "You dare.", "win": "Sentence carried out.", "lose": "The axe... falls... on me."},
+	},
+
+	"levy": {
+		"name": "Levy Rozman", "title": "The chess commentator", "level": 3, "depth": 3, "noise": 25, "aggression": 8,
+		"color": Color(0.72, 0.08, 0.12), "attack": "grid",
+		"bio": "A fictional chess personality character with sharp commentary and dramatic reactions.",
+		"lines": {"intro": "Welcome back to the board. Let's see what you've got.", "good": "Okay, that was actually a pretty good move.", "bad": "Wait. WHAT was that move?", "hang": "You just left that piece hanging.", "queen": "NO! Not the queen!", "check": "Hold on — that's check.", "win": "And that's the game.", "lose": "Well played. You earned that one."},
+	},
+	"evil_levy": {
+		"name": "Evil Levy", "title": "The corrupted commentator", "level": 5, "depth": 4, "noise": 0, "aggression": 55,
+		"color": Color(0.95, 0.04, 0.08), "attack": "spiral",
+		"bio": "A fictional nightmare version with relentless pressure and sinister reactions.",
+		"lines": {"intro": "The board is mine now.", "good": "You cannot keep getting lucky.", "bad": "HAHA. A gift.", "hang": "I see your weakness.", "queen": "YOUR QUEEN BELONGS TO ME.", "check": "There is nowhere left to hide.", "win": "The nightmare is over. For you.", "lose": "Impossible. This is not finished."},
+	},
+	"mittens": {
+		"name": "Mittens", "title": "Tiny paws, dangerous tactics", "level": 2, "depth": 2, "noise": 110, "aggression": 24,
+		"color": Color(0.9, 0.72, 0.48), "attack": "pounce",
+		"bio": "A playful cat who may be plotting something behind those enormous eyes.",
+		"lines": {"intro": "Mew. Your move.", "good": "*happy purring*", "bad": "*knocks a piece over*", "hang": "*paw reaches for your piece*", "queen": "MRAAAOW!", "check": "*ears flatten*", "win": "*victory pounce*", "lose": "*pretends to be asleep*"},
+	},
+	"snow_leopard": {
+		"name": "Snow Leopard", "title": "The silent hunter", "level": 4, "depth": 3, "noise": 12, "aggression": 32,
+		"color": Color(0.55, 0.72, 0.9), "attack": "gaze",
+		"bio": "A patient, stealthy hunter who waits for one careless move.",
+		"lines": {"intro": "I have already found your weakness.", "good": "A clean move.", "bad": "You left tracks.", "hang": "I am already there.", "queen": "The crown falls into the snow.", "check": "You have been spotted.", "win": "The hunt is complete.", "lose": "You escaped this time."},
+	},
+	"magnus": {
+		"name": "Magnus Carlsen", "title": "The endgame machine", "level": 5, "depth": 4, "noise": 0, "aggression": 4,
+		"color": Color(0.16, 0.48, 0.34), "attack": "grid",
+		"bio": "A fictional chess-game character with a calm, positional playing style.",
+		"lines": {"intro": "Let's play.", "good": "Interesting. Very interesting.", "bad": "That makes things easier.", "hang": "I think that piece is lost.", "queen": "That's a serious mistake.", "check": "Check.", "win": "Good game.", "lose": "Well played."},
+	},
+	"evil_mittens": {
+		"name": "Evil Mittens", "title": "The nightmare kitten", "level": 5, "depth": 3, "noise": 10, "aggression": 50,
+		"color": Color(0.72, 0.05, 0.18), "attack": "pounce",
+		"bio": "The familiar kitten has stopped playing. Its eyes follow every move.",
+		"lines": {"intro": "Prrrr... found you.", "good": "*slow, unsettling blink*", "bad": "*claws scrape the board*", "hang": "*stares at your hanging piece*", "queen": "MIIIIAAAUU!", "check": "*eyes glow red*", "win": "*the room goes silent*", "lose": "*vanishes beneath the table*"},
+	},
+	"levy_mittensman": {
+		"name": "Levy Mittensman", "title": "The forbidden fusion", "level": 5, "depth": 4, "noise": 0, "aggression": 35,
+		"color": Color(0.58, 0.12, 0.28), "attack": "spiral",
+		"bio": "A secret fusion of Levy and Mittens. Nobody knows how it happened.",
+		"lines": {"intro": "Welcome to the fur-midable endgame.", "good": "That move gets four paws up.", "bad": "That was paws-itively terrible.", "hang": "I can see that hanging piece from here.", "queen": "MY QUEEN! MY BEAUTIFUL QUEEN!", "check": "Check. Meow.", "win": "Checkmate, chat.", "lose": "I have been out-purred."},
 	},
 }
 
