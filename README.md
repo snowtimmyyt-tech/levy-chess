@@ -92,7 +92,8 @@ You cannot undo past a double move.
 ## Cheats and voices
 Press **Cheats** during a game (or use Settings → Cheats): opponents lose their abilities and you get buttons:
 illegal move, move twice, all queens, laser a piece, laser all, bomb (3x3), steal a piece,
-raise the dead, pawn curse, delete board. They protest out loud. Those games are not saved.
+raise the dead, pawn curse, crown a piece, clone a piece, meteor storm (4 random pieces), earthquake,
+shove back, delete board. They protest out loud. Those games are not saved.
 
 **Voices** (Settings → General) reads character lines and warnings aloud using the voices installed in
 Windows. Custom characters can set `speech_pitch` and `speech_rate`.

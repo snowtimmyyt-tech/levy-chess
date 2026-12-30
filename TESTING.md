@@ -4,7 +4,7 @@ Run on Linux with Godot 4.3 and software rendering.
 
 ```
 godot --headless -s tests/test_chess.gd          # 20 checks, 0 failures
-godot -s tests/test_game.gd -- shots=some/dir    # 195 checks, 0 failures (needs a display)
+godot -s tests/test_game.gd -- shots=some/dir    # 207 checks, 0 failures (needs a display)
 ```
 
 | Item | Result | How |

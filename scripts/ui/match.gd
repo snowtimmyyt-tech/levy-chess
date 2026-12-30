@@ -334,6 +334,12 @@ func _on_square(sq: int) -> void:
 	if cheat_tool == "steal":
 		steal(sq)
 		return
+	if cheat_tool == "crown":
+		crown(sq)
+		return
+	if cheat_tool == "clone":
+		clone(sq)
+		return
 	if cheat_tool == "illegal" and selected >= 0 and pos.board[sq] * human <= 0:
 		illegal_move(selected, sq)
 		return
@@ -789,9 +795,9 @@ func _cheats_changed() -> void:
 	if _cheat_bar:
 		return
 	_cheat_bar = UIKit.panel(self)
-	_cheat_bar.position = Vector2(16, 320)
-	_cheat_bar.position.y = 250
-	var v := UIKit.vbox(_cheat_bar, 6)
+	_cheat_bar.position = Vector2(8, 320)
+	_cheat_bar.position.y = 230
+	var v := UIKit.vbox(_cheat_bar, 3)
 	UIKit.label(v, "CHEATS", 20, UIKit.RED)
 	UIKit.button(v, "Illegal move", func(): _pick_tool("illegal"), 180)
 	UIKit.button(v, "Move twice", arm_double, 180)
@@ -802,7 +808,19 @@ func _cheats_changed() -> void:
 	UIKit.button(v, "Steal a piece", func(): _pick_tool("steal"), 180)
 	UIKit.button(v, "Raise the dead", raise_dead, 180)
 	UIKit.button(v, "Pawn curse", pawn_curse, 180)
+	UIKit.button(v, "Crown a piece", func(): _pick_tool("crown"), 180)
+	UIKit.button(v, "Clone a piece", func(): _pick_tool("clone"), 180)
+	UIKit.button(v, "Meteor storm", meteor_storm, 180)
+	UIKit.button(v, "Earthquake", earthquake, 180)
+	UIKit.button(v, "Shove back", shove_back, 180)
 	UIKit.button(v, "Delete board", delete_by_player, 180)
+	for b in v.find_children("*", "Button", true, false): # keep the long list on screen
+		b.custom_minimum_size = Vector2(142, 30)
+		b.add_theme_font_size_override("font_size", 15)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var box: StyleBoxFlat = UIKit.theme().get_stylebox(state, "Button")
+			box.set_content_margin_all(4)
+			b.add_theme_stylebox_override(state, box)
 
 
 func _ready_to_cheat() -> bool:
@@ -816,7 +834,8 @@ func _pick_tool(tool: String) -> void:
 	board.clear_marks()
 	selected = -1
 	_status.text = {"": "Your move", "illegal": "Click your piece, then ANY square", "zap": "Click an enemy piece to laser it",
-		"bomb": "Click any square: enemies there and around it explode", "steal": "Click an enemy piece to take it over"}[cheat_tool]
+		"bomb": "Click any square: enemies there and around it explode", "steal": "Click an enemy piece to take it over",
+		"crown": "Click your piece to make it a queen", "clone": "Click your piece to copy it"}[cheat_tool]
 
 
 ## The opponent objects, out loud.
@@ -1058,6 +1077,136 @@ func pawn_curse() -> void:
 		board.shake = 0.4
 		fx.glitch(1.0)
 		Audio.play("glitch", 0.7)
+		_protest()
+		_next_turn()
+
+
+## One of your pieces becomes a queen.
+func crown(sq: int) -> void:
+	if not _ready_to_cheat() or pos.board[sq] * human <= 0 or absi(pos.board[sq]) >= ChessPosition.QUEEN:
+		return
+	if _magic(func(p: ChessPosition): p.board[sq] = ChessPosition.QUEEN * human):
+		board.burst(BoardView.square_pos(sq), Color(1, 0.85, 0.2), 90)
+		fx.flash(0.3)
+		Audio.play("brilliant")
+		_protest()
+		_next_turn()
+
+
+## A copy of your piece appears on an empty square next to it, ahead if possible.
+func clone(sq: int) -> void:
+	if not _ready_to_cheat() or pos.board[sq] * human <= 0 or absi(pos.board[sq]) == ChessPosition.KING:
+		return
+	var piece := pos.board[sq]
+	for step in [Vector2i(0, 1), Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, -1), Vector2i(1, -1)]:
+		var file: int = sq % 8 + step.x
+		var rank: int = sq / 8 + step.y * human
+		if file < 0 or file > 7 or rank < 0 or rank > 7 or pos.board[rank * 8 + file] != 0:
+			continue
+		if absi(piece) == ChessPosition.PAWN and rank == (7 if human > 0 else 0):
+			continue
+		var to := rank * 8 + file
+		if _magic(func(p: ChessPosition): p.board[to] = piece):
+			board.burst(BoardView.square_pos(to), Color(0.2, 0.8, 1.0), 70)
+			fx.glitch(0.6)
+			Audio.play("glitch")
+			_protest()
+			_next_turn()
+		return
+	_status.text = "No room next to it."
+
+
+func _enemy_squares() -> Array:
+	return range(64).filter(func(s): return pos.board[s] * human < 0 and absi(pos.board[s]) != ChessPosition.KING)
+
+
+## Rocks fall on four enemy pieces picked at random.
+func meteor_storm() -> void:
+	if not _ready_to_cheat():
+		return
+	var targets := _enemy_squares()
+	targets.shuffle()
+	targets = targets.slice(0, 4)
+	if targets.is_empty():
+		_status.text = "Nothing left to hit."
+		return
+	if _magic(func(p: ChessPosition):
+			for s in targets:
+				p.board[s] = 0):
+		for s in targets:
+			var at := BoardView.square_pos(s)
+			board.meteor(at)
+		board.shake = 0.8
+		fx.flash(0.5)
+		Audio.play("hit", 0.5)
+		_protest()
+		_next_turn()
+
+
+## Every enemy piece except the king is thrown to a random square.
+func earthquake() -> void:
+	if not _ready_to_cheat():
+		return
+	var from := _enemy_squares()
+	if from.is_empty():
+		_status.text = "Nothing left to shake."
+		return
+	var their_end := 7 if human < 0 else 0 # where their pawns would promote
+	for attempt in 40:
+		var after := pos.copy()
+		var pieces: Array = from.map(func(s): return pos.board[s])
+		for s in from:
+			after.board[s] = 0
+		var free: Array = range(64).filter(func(s): return after.board[s] == 0)
+		free.shuffle()
+		for piece in pieces:
+			for s in free:
+				if absi(piece) != ChessPosition.PAWN or (s / 8 != their_end):
+					after.board[s] = piece
+					free.erase(s)
+					break
+		# Never shake your own king into check or leave you without a move.
+		if after.attacked(after.kings[0 if human > 0 else 1], -human) or after.legal_moves().is_empty():
+			continue
+		var layout := after.board.duplicate()
+		if _magic(func(p: ChessPosition):
+				for s in 64:
+					p.board[s] = layout[s]):
+			board.shake = 1.0
+			fx.glitch(1.0)
+			Audio.play("hit", 0.4)
+			_protest()
+			_next_turn()
+		return
+	_status.text = "The ground will not move that way."
+
+
+## Every enemy piece except the king slides one row back towards home.
+func shove_back() -> void:
+	if not _ready_to_cheat():
+		return
+	var after := pos.copy()
+	var order := _enemy_squares()
+	if human > 0:
+		order.reverse() # the rearmost moves first and makes room
+	var landed: Array = []
+	for s in order:
+		var to: int = s + 8 * human
+		if to >= 0 and to < 64 and after.board[to] == 0:
+			after.board[to] = after.board[s]
+			after.board[s] = 0
+			landed.append(to)
+	if landed.is_empty():
+		_status.text = "They have nowhere to go."
+		return
+	var layout := after.board.duplicate()
+	if _magic(func(p: ChessPosition):
+			for s in 64:
+				p.board[s] = layout[s]):
+		for s in landed:
+			board.burst(BoardView.square_pos(s), Color(0.8, 0.8, 0.85), 20)
+		board.shake = 0.4
+		Audio.play("castle", 0.6)
 		_protest()
 		_next_turn()
 

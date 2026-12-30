@@ -353,6 +353,23 @@ func clear_blood() -> void:
 		c.queue_free()
 
 
+## A burning rock drops from above and lands on a square.
+func meteor(at: Vector3) -> void:
+	var rock := SphereMesh.new()
+	rock.radius = 0.28
+	rock.height = 0.56
+	rock.radial_segments = 8
+	rock.rings = 5
+	var mi := _mesh(self, rock, PieceFactory.glow(Color(1.0, 0.35, 0.02), 3.0))
+	mi.position = at + Vector3(randf_range(-2.0, 2.0), 7.0, randf_range(-1.0, 1.0))
+	var t := create_tween()
+	t.tween_property(mi, "position", at + Vector3(0, 0.2, 0), 0.4).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	t.tween_callback(func():
+		burst(at, Color(1, 0.5, 0.05), 90)
+		blood(at)
+		mi.queue_free())
+
+
 ## Two beams from the opponent's side of the table to a square.
 func eye_beams(target: Vector3) -> void:
 	Audio.play("laser", 1.2, -4)

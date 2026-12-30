@@ -751,7 +751,7 @@ func powers(settings: Node) -> void:
 	main.goto("match", {"mode": "classic", "opponent": "cat", "difficulty": 0, "color": 1})
 	var m = main.screen
 	await until(func(): return not m.busy)
-	for name in ["Bomb", "Steal a piece", "Raise the dead", "Pawn curse"]:
+	for name in ["Bomb", "Steal a piece", "Raise the dead", "Pawn curse", "Crown a piece", "Clone a piece", "Meteor storm", "Earthquake", "Shove back"]:
 		check("cheat button " + name, button(m, name) != null)
 	var set_up := func(fen: String):
 		m.pos = ChessPosition.new(fen)
@@ -787,6 +787,35 @@ func powers(settings: Node) -> void:
 	check("game carries on after the curse", not m.pos.legal_moves().is_empty())
 	await wait(0.5)
 	await shot("32_powers")
+	m.board.clear_blood()
+	settings.set_blood("", 1, 0)
+
+	set_up.call("4k3/7p/8/8/8/8/P7/4K3 w - - 0 1")
+	m.crown(8)
+	check("crowned a queen", m.pos.board[8] == 5)
+	set_up.call("4k3/7p/8/8/8/8/P7/4K3 w - - 0 1")
+	m.clone(8)
+	check("clone appears ahead", m.pos.board[8] == 1 and m.pos.board[16] == 1)
+
+	set_up.call("rnbqkbnr/pppppppp/8/8/8/8/8/R3K3 w - - 0 1")
+	var count := func(): return range(64).filter(func(s): return m.pos.board[s] < 0).size()
+	m.meteor_storm()
+	check("meteors destroy four", count.call() == 12)
+	await wait(0.3)
+	await shot("33_meteor")
+
+	set_up.call("rnbqkbnr/pppppppp/8/8/8/8/8/R3K3 w - - 0 1")
+	var before: Array = Array(m.pos.board)
+	m.earthquake()
+	check("earthquake moves them but keeps them all", Array(m.pos.board) != before and count.call() == 16)
+	check("earthquake leaves your king safe", not m.pos.attacked(m.pos.kings[0], -1))
+	check("no shaken pawn on its promotion row", range(8).all(func(s): return m.pos.board[s] != -1))
+
+	set_up.call("4k3/8/8/3p4/3n4/8/8/R3K3 w - - 0 1")
+	m.shove_back()
+	check("shoved back one row", m.pos.board[43] == -1 and m.pos.board[35] == -2 and m.pos.board[27] == 0)
+	await wait(0.5)
+	await shot("34_shove")
 	m.board.clear_blood()
 	settings.set_value("cheats", was[0])
 	settings.set_blood("", was[1], 0)
