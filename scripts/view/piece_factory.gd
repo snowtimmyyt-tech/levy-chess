@@ -121,6 +121,19 @@ static func material(color: int) -> StandardMaterial3D:
 				m.roughness = 0.25
 			4:
 				m.albedo_color = own
+			5: # obsidian and ember
+				m.albedo_color = Color(0.85, 0.22, 0.05) if white else Color(0.03, 0.02, 0.04)
+				m.metallic = 0.7
+				m.roughness = 0.08
+				m.emission_enabled = white
+				m.emission = Color(0.7, 0.12, 0.0)
+				m.emission_energy_multiplier = 0.35
+			6: # ghost
+				m.albedo_color = Color(0.95, 0.98, 1.0, 0.72) if white else Color(0.2, 0.9, 0.5, 0.6)
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+				m.emission_enabled = true
+				m.emission = Color(m.albedo_color, 1.0)
+				m.emission_energy_multiplier = 0.45
 		_cache[k] = m
 	return _cache[k]
 

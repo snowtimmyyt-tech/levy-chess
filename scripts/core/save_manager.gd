@@ -3,9 +3,12 @@ extends Node
 
 const PATH := "user://save.cfg"
 
+signal unlocked(id: String)
+
 var stats := {
 	"wins": 0, "losses": 0, "draws": 0, "played": 0,
 	"beaten": [], "highest_difficulty": 0, "best_survival": 0, "solved": [],
+	"story": 0, "achievements": [],
 }
 
 
@@ -39,3 +42,12 @@ func record(result: int, opponent: String, difficulty: int) -> void:
 	else:
 		stats.draws += 1
 	write()
+
+
+## Marks an achievement as earned and announces it, once.
+func unlock(id: String) -> void:
+	if id in stats.achievements or Achievements.find(id).is_empty():
+		return
+	stats.achievements.append(id)
+	write()
+	unlocked.emit(id)

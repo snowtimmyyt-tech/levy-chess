@@ -11,6 +11,7 @@ boot_splash/show_image=false
 
 [audio]
 general/text_to_speech=true
+driver/enable_input=true
 
 [autoload]
 Settings="*res://scripts/core/settings_manager.gd"

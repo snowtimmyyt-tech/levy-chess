@@ -28,7 +28,9 @@ var _coords: Array = []
 var _back: DirectionalLight3D
 const THEMES := [[Color(0.16, 0.36, 0.2), Color(0.72, 0.74, 0.62)], [Color(0.33, 0.17, 0.08), Color(0.78, 0.62, 0.42)],
 	[Color(0.12, 0.22, 0.42), Color(0.62, 0.7, 0.8)], [Color(0.2, 0.02, 0.04), Color(0.55, 0.52, 0.5)],
-	[Color(0.16, 0.05, 0.28), Color(0.55, 0.45, 0.7)], [Color(0.25, 0.48, 0.6), Color(0.85, 0.93, 0.96)]]
+	[Color(0.16, 0.05, 0.28), Color(0.55, 0.45, 0.7)], [Color(0.25, 0.48, 0.6), Color(0.85, 0.93, 0.96)],
+	[], # 6: the player's own colours
+	[Color(0.3, 0.2, 0.03), Color(0.95, 0.76, 0.3)], [Color(0.015, 0.01, 0.03), Color(0.2, 0.12, 0.34)]]
 var _picture: MeshInstance3D
 var _look := ""
 var hunter := 0 # colour whose captures are done by the opponent's hand and eyes
@@ -109,7 +111,7 @@ func _ready() -> void:
 ## Board colours, coordinates and horror-mode lighting.
 func apply_look() -> void:
 	var index: int = Settings.value("board_theme")
-	var theme: Array = THEMES[index] if index < THEMES.size() else [
+	var theme: Array = THEMES[index] if index != 6 else [
 		Color.from_string(Settings.value("board_dark"), Color.BLACK), Color.from_string(Settings.value("board_light"), Color.WHITE)]
 	var tex: Texture2D = null
 	var path: String = CustomAssets.boards().get(Settings.value("board_picture"), "")

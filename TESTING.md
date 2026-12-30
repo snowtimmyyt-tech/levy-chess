@@ -1,10 +1,10 @@
-# Testing report (28 December 2026)
+# Testing report (29 December 2026)
 
 Run on Linux with Godot 4.3 and software rendering.
 
 ```
 godot --headless -s tests/test_chess.gd          # 20 checks, 0 failures
-godot -s tests/test_game.gd -- shots=some/dir    # 151 checks, 0 failures (needs a display)
+godot -s tests/test_game.gd -- shots=some/dir    # 184 checks, 0 failures (needs a display)
 ```
 
 | Item | Result | How |
@@ -26,6 +26,11 @@ godot -s tests/test_game.gd -- shots=some/dir    # 151 checks, 0 failures (needs
 | In-game cheats button, Laser all, horror mode, new settings | Pass | Each cheat button present; every settings tab fits at 1600x900 |
 | Custom boards and pieces | Pass | Colours, board picture, piece picture and `.glb` model imported and used in a game. The file-chooser window itself was not clicked |
 | Voices | Partly | The right text is sent to speech; no audio was heard, as there are no system voices here |
+| Stronger AI | Pass | 9 of 12 points against the previous engine at 0.35 s a move; reached depth 6 against 4 in 3 s on one position |
+| Story mode | Pass | Chapter locks, a chapter won, next chapter opened, boss rules, ending screen. Not all seven were played through |
+| Two players | Pass | Turns, board flip, one-move undo, checkmate, not recorded |
+| Achievements and unlocks | Pass | Earned, saved, locked rewards greyed out, all four rewards shown on a board |
+| Voice Studio | Partly | A generated take and a WAV file were saved, played and deleted. Recording from a real microphone, OGG and MP3 were not tried |
 | Settings and progress saving | Pass | Written and read back |
 | Exported game data | Pass | The .exe's embedded pack loaded and ran under Linux Godot without script errors |
 
@@ -42,8 +47,8 @@ godot -s tests/test_game.gd -- shots=some/dir    # 151 checks, 0 failures (needs
 - Whether the all-queen phase is fair to play against: it has only been checked for correct rules.
 
 ## Known limitations
-- The engine is shallow (about 2 to 5 plies plus captures). Grades are estimates and can disagree
-  with strong engines, and Hard is beatable by a good club player.
+- The engine is modest (a few plies plus captures). Grades are estimates and can disagree with strong
+  engines. The 12-game match is a small sample, and nobody has measured it against a rated opponent.
 - "Hanging piece" and "Brilliant" detection use simple exchange counting.
 - Opponents are flat 2D portraits with expressions; pieces are stylised models built from simple shapes.
 - The .exe has the default Godot file icon and is unsigned.

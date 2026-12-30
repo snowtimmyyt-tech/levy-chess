@@ -11,7 +11,7 @@ const BOSS_ENCOUNTER_COOLDOWN := 10
 const ASCEND_AT_PLY := 14   # boss starts charging after about 7 full moves
 const ASCEND_WARNING := 2   # your moves to break the charge with a check
 const ASCEND_TURNS := 3     # boss moves the queens last
-const UNDOS := {"classic": 3, "training": 9999, "survival": 0, "boss": 0, "puzzle": 9999}
+const UNDOS := {"classic": 3, "training": 9999, "survival": 0, "boss": 0, "puzzle": 9999, "story": 3, "duel": 9999}
 const LESSONS := [
 	"Fight for the centre. Pawns on e4/d4 (or e5/d5) give your pieces room.",
 	"Develop knights and bishops before moving the same piece twice.",
@@ -75,6 +75,7 @@ var _undo: Button
 var _hint: Button
 var _dialog: Control
 var _side: Control
+var took_back := false
 
 
 func _init(config: Dictionary, board_view: BoardView, horror: HorrorFX) -> void:
@@ -91,7 +92,9 @@ func _ready() -> void:
 	pos = ChessPosition.new(Puzzles.LIST[cfg.puzzle].fen if puzzle else cfg.get("fen", ChessPosition.START_FEN))
 	human = pos.turn if puzzle else cfg.get("color", 1)
 	keys = [pos.key()]
-	undos = UNDOS[cfg.mode]
+	undos = 0 if Story.is_boss(cfg) else UNDOS[cfg.mode]
+	if _duel():
+		opp = "watcher" # only used for effects; nobody is played by the computer
 	_started = Time.get_ticks_msec()
 	_build_hud()
 	board.menu_mode = false
@@ -99,9 +102,9 @@ func _ready() -> void:
 	board.flipped = human < 0
 	board.yaw = 0.0
 	board.clear_blood()
-	board.hunter = -human if cfg.mode != "puzzle" else 0
+	board.hunter = -human if cfg.mode not in ["puzzle", "duel"] else 0
 	board.hunter_color = Opponents.DATA[opp].color
-	board.blood_id = opp
+	board.blood_id = "" if _duel() else opp
 	board.sync(pos)
 	board.square_clicked.connect(_on_square)
 	Settings.changed.connect(_cheats_changed)
@@ -111,7 +114,7 @@ func _ready() -> void:
 	if puzzle:
 		var pz: Dictionary = Puzzles.LIST[cfg.puzzle]
 		_say("%s\n%s to move: mate in %d." % [pz.name, "White" if human > 0 else "Black", pz.mate])
-	else:
+	elif not _duel():
 		_react("idle", "intro")
 		_grunt()
 	_next_turn()
@@ -126,9 +129,10 @@ func _build_hud() -> void:
 	_side.offset_bottom = -16
 	var v := UIKit.vbox(_side, 8)
 	var d: Dictionary = Opponents.DATA[opp]
-	UIKit.title(v, d.name, 30)
-	var mode_name: String = {"classic": "Classic Horror Chess", "training": "Training", "survival": "Survival - stage %d" % (cfg.get("stage", 0) + 1), "boss": "Boss Battle", "puzzle": "Puzzle"}[cfg.mode]
-	UIKit.label(v, "%s  •  %s" % [mode_name, Opponents.DIFFICULTY[cfg.difficulty]], 15, Color(0.7, 0.55, 0.55))
+	UIKit.title(v, "Two Players" if _duel() else d.name, 30)
+	var mode_name: String = {"classic": "Classic Horror Chess", "training": "Training", "survival": "Survival - stage %d" % (cfg.get("stage", 0) + 1), "boss": "Boss Battle", "puzzle": "Puzzle", "duel": "One computer, take turns",
+		"story": "Story - chapter %d" % (cfg.get("chapter", 0) + 1)}[cfg.mode]
+	UIKit.label(v, mode_name if _duel() else "%s  •  %s" % [mode_name, Opponents.DIFFICULTY[cfg.difficulty]], 15, Color(0.7, 0.55, 0.55))
 	_portrait = Character.portrait(opp, Vector2i(400, 270))
 	v.add_child(_portrait)
 	_character = _portrait.get_meta("character")
@@ -140,6 +144,8 @@ func _build_hud() -> void:
 	bubble.set_content_margin_all(10)
 	_speech.add_theme_stylebox_override("normal", bubble)
 	_speech.add_theme_color_override("font_color", Color(0.12, 0.05, 0.07))
+	_portrait.visible = not _duel()
+	_speech.visible = not _duel()
 	_grade = UIKit.label(v, "", 26)
 	_status = UIKit.label(v, "", 17, Color(0.75, 0.75, 0.8))
 	_banner = Label.new()
@@ -163,7 +169,7 @@ func _build_hud() -> void:
 	_hint = UIKit.button(row, "Hint", hint, 128)
 	_hint.visible = cfg.mode in ["training", "puzzle"]
 	UIKit.button(row, "Restart", func(): leave.emit("match", cfg), 128)
-	if cfg.mode != "puzzle":
+	if cfg.mode not in ["puzzle", "duel"]:
 		_cheat_button = UIKit.button(v, "Cheats", toggle_cheats, 400)
 		_cheat_button.name = "cheats_toggle"
 	UIKit.button(v, "Menu", _pause, 400)
@@ -177,9 +183,18 @@ func _build_hud() -> void:
 				t.text = "LESSON\n" + LESSONS[randi() % LESSONS.size()])
 
 
-func _say(text: String) -> void:
+func _duel() -> bool:
+	return cfg.mode == "duel"
+
+
+func _say(text: String, key: String = "") -> void:
+	if _duel():
+		return
 	_speech.text = text
-	Audio.speak(text, opp)
+	if key == "":
+		Audio.speak(text, opp)
+	else:
+		Audio.line(opp, key, text)
 
 
 ## Big on-screen warning, also read out.
@@ -190,7 +205,7 @@ func _announce(text: String) -> void:
 
 func _react(mood: String, line: String) -> void:
 	_character.set_mood(mood)
-	_say("“%s”" % Opponents.DATA[opp].lines[line])
+	_say("“%s”" % Opponents.DATA[opp].lines[line], line)
 
 
 func _refresh() -> void:
@@ -201,7 +216,7 @@ func _refresh() -> void:
 			text += "\n%d.  " % (i / 2 + 1)
 		text += h.san + ("" if h.grade == "" or not Settings.value("show_grades") else " [color=#%s]%s[/color]" % [_grade_color(h.grade).to_html(false), _symbol(h.grade)]) + "     "
 	_moves.text = text.strip_edges()
-	_undo.disabled = over or busy or undos <= 0 or history.size() - 2 < undo_floor
+	_undo.disabled = over or busy or undos <= 0 or history.size() - _takeback() < maxi(0, undo_floor)
 	_undo.text = "Undo" if undos > 100 or undos <= 0 else "Undo (%d)" % undos
 	_hint.disabled = over or busy
 
@@ -231,6 +246,9 @@ func outcome() -> String:
 
 
 func _next_turn() -> void:
+	if _duel():
+		human = pos.turn
+		board.flipped = Settings.value("duel_flip") and human < 0
 	# Cheat mode switched on during an all-queen phase: it ends at your turn.
 	if _cheats_on() and ascended > 0 and pos.turn == human:
 		ascended = 0
@@ -244,7 +262,8 @@ func _next_turn() -> void:
 	if pos.turn == human:
 		busy = false
 		board.interactive = true
-		_status.text = "Your move" + ("  —  CHECK!" if pos.in_check() else "")
+		var whose := ("White to move" if human > 0 else "Black to move") if _duel() else "Your move"
+		_status.text = whose + ("  —  CHECK!" if pos.in_check() else "")
 		_refresh()
 	else:
 		busy = true
@@ -421,15 +440,19 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition, broke:
 	history.back().grade = g
 	grades[g] = grades.get(g, 0) + 1
 	_grade.text = "%s  %s" % [g, _symbol(g)]
+	if _duel():
+		_grade.text = ("White: " if before.turn > 0 else "Black: ") + _grade.text
 	_grade.add_theme_color_override("font_color", _grade_color(g))
 	if cfg.mode == "training" and a.loss > 25:
 		_grade.text += "\nBetter was " + before.san(a.best_move)
 	if g == "Brilliant":
+		if not cheated and cfg.mode not in ["training", "duel"]:
+			Save.unlock("brilliant")
 		Audio.play("brilliant")
 	elif g == "Blunder":
 		Audio.play("blunder")
 	var mate := outcome() == "checkmate"
-	if not mate:
+	if not mate and not _duel():
 		if info.victim == ChessPosition.QUEEN:
 			_react("drama", "queen")
 			fx.glitch(1.0)
@@ -447,9 +470,9 @@ func _on_analysis(a: Dictionary, info: Dictionary, before: ChessPosition, broke:
 	if broke:
 		_react("drama", "ascend_break")
 	_refresh()
-	if outcome() == "" and cfg.mode != "training" and not broke and not _cheats_on():
+	if outcome() == "" and cfg.mode not in ["training", "duel"] and not broke and not _cheats_on():
 		var reason := ""
-		if cfg.mode == "boss":
+		if Story.is_boss(cfg):
 			if history.size() >= 11 and encounters_run == 0:
 				reason = "boss"
 			elif since_encounter >= BOSS_ENCOUNTER_COOLDOWN and (pos.in_check() or info.victim == ChessPosition.QUEEN):
@@ -500,7 +523,7 @@ func _on_ai_move(r: Dictionary) -> void:
 	if opp == "gambit" and not _cheats_on() and cfg.mode not in ["training", "puzzle"] and history.size() >= 10 and outcome() == "" and randf() < delete_chance:
 		_delete_board()
 		return
-	if cfg.mode == "boss" and not _cheats_on():
+	if Story.is_boss(cfg) and not _cheats_on():
 		await _boss_turn_end()
 		if not is_inside_tree():
 			return
@@ -692,7 +715,7 @@ func _encounter() -> void:
 	if survived:
 		_react("angry", "laser_miss")
 		_status.text = "You escaped the lasers."
-	elif cfg.mode in ["boss", "survival"]:
+	elif Story.is_boss(cfg) or cfg.mode == "survival":
 		_react("win", "laser_hit")
 		_end_game(-1, "struck down by the lasers")
 	else:
@@ -730,11 +753,11 @@ func _delete_board() -> void:
 # ---- cheat mode: the player gets the abilities ------------------------------
 
 func _cheats_on() -> bool:
-	return Settings.value("cheats") and cfg.mode != "puzzle"
+	return Settings.value("cheats") and cfg.mode not in ["puzzle", "duel"]
 
 
 func _grunt(db: float = 0.0) -> void:
-	if not Settings.value("voices"):
+	if not Settings.value("voices") and not _duel():
 		Audio.voice(opp, db)
 
 
@@ -789,7 +812,7 @@ func _protest() -> void:
 	cheated = true
 	cheat_tool = ""
 	_character.set_mood("drama")
-	_say("“%s”" % Opponents.DATA[opp].lines.cheating)
+	_say("“%s”" % Opponents.DATA[opp].lines.cheating, "cheating")
 	fx.glitch(0.5)
 
 
@@ -976,7 +999,7 @@ func horror_event(roll: float) -> void:
 		fx.flash(0.3)
 		Audio.speak(["behind you", "your move", "do not look away", "he sees you"][randi() % 4], "executioner", false)
 	else:
-		fx.jumpscare(opp)
+		fx.jumpscare("watcher" if _duel() else opp)
 
 
 # ---- puzzles ----------------------------------------------------------------
@@ -1051,19 +1074,25 @@ func _pop() -> void:
 	board.sync(pos)
 
 
+## Half-moves removed by one Undo: yours and the reply, or just one with two players.
+func _takeback() -> int:
+	return 1 if _duel() else 2
+
+
 ## Takes back to your previous turn.
 func undo() -> void:
-	if busy or over or undos <= 0 or history.is_empty() or pos.turn != human or history.size() - 2 < undo_floor:
-		return
-	if history.size() < 2:
+	if busy or over or undos <= 0 or pos.turn != human or history.size() - _takeback() < maxi(0, undo_floor):
 		return
 	undos -= 1
-	_pop()
-	_pop()
+	took_back = true
+	for i in _takeback():
+		_pop()
 	board.clear_marks()
 	selected = -1
 	_grade.text = ""
 	_character.set_mood("laugh")
+	if _duel():
+		busy = false
 	_next_turn()
 
 
@@ -1100,15 +1129,29 @@ func _end_game(res: int, why: String) -> void:
 	_status.text = why.capitalize()
 	_banner.text = ""
 	Audio.silence()
+	if _duel():
+		if history.size() >= 2:
+			Save.unlock("friends")
+		if res != 0:
+			result = -pos.turn # 1 White won, -1 Black won
+			Audio.play("win")
+		await get_tree().create_timer(1.8).timeout
+		if is_inside_tree():
+			_show_results(why)
+		return
 	if cfg.mode == "puzzle":
 		if res > 0 and cfg.puzzle not in Save.stats.solved:
 			Save.stats.solved.append(cfg.puzzle)
 			Save.write()
+		if range(Puzzles.LIST.size()).all(func(i): return i in Save.stats.solved):
+			Save.unlock("puzzles")
 	elif cfg.mode != "training" and not cheated and not _cheats_on():
 		Save.record(res, opp, Opponents.score(opp, cfg.difficulty))
 		if cfg.mode == "survival" and res > 0:
 			Save.stats.best_survival = maxi(Save.stats.best_survival, cfg.stage + 1)
 			Save.write()
+		if res > 0:
+			_award()
 	if res > 0:
 		_react("lose", "lose")
 		Audio.play("win")
@@ -1128,12 +1171,35 @@ func _end_game(res: int, why: String) -> void:
 		_show_results(why)
 
 
+## Story progress and achievements for a won game that counts.
+func _award() -> void:
+	Save.unlock("first_win")
+	if not took_back:
+		Save.unlock("flawless")
+	if Story.is_boss(cfg) and opp in ["nightmare", "executioner"]:
+		Save.unlock(opp)
+	if cfg.mode == "survival" and cfg.stage >= 2:
+		Save.unlock("survival")
+	if cfg.mode == "story":
+		Save.stats.story = maxi(Save.stats.story, cfg.chapter + 1)
+		Save.write()
+		if cfg.chapter == Story.CHAPTERS.size() - 1:
+			Save.unlock("story")
+
+
 func _show_results(why: String) -> void:
 	var holder := UIKit.full_center(self)
 	holder.name = "Results"
 	var v := UIKit.vbox(UIKit.panel(holder), 8)
 	v.custom_minimum_size.x = 520
 	var puzzle: bool = cfg.mode == "puzzle"
+	if _duel():
+		UIKit.title(v, "WHITE WINS" if result > 0 else ("BLACK WINS" if result < 0 else "DRAW"), 64)
+		UIKit.label(v, why.capitalize(), 20)
+		UIKit.label(v, "Moves %d" % ((history.size() + 1) / 2), 17)
+		UIKit.button(v, "Play Again", func(): leave.emit("match", cfg), 520)
+		UIKit.button(v, "Main Menu", func(): leave.emit("menu", cfg), 520)
+		return
 	UIKit.title(v, "BOARD DELETED" if deleted else ("VICTORY" if result > 0 else ("DEFEAT" if result < 0 else "DRAW")), 64)
 	UIKit.label(v, why.capitalize(), 20)
 	var pic := Character.portrait(opp, Vector2i(520, 250))
@@ -1154,7 +1220,11 @@ func _show_results(why: String) -> void:
 			UIKit.label(v, "Cheat mode: this game was not saved.", 15, UIKit.RED)
 		UIKit.label(v, "Career: %d W  /  %d L  /  %d D   •   %d played   •   %d of %d beaten" % [s.wins, s.losses, s.draws, s.played, s.beaten.filter(func(x): return x in Opponents.ORDER).size(), Opponents.ORDER.size()], 15, Color(0.7, 0.6, 0.6))
 	var next := cfg.duplicate()
-	if cfg.mode == "survival" and result >= 0:
+	if cfg.mode == "story" and result > 0:
+		var last: bool = cfg.chapter == Story.CHAPTERS.size() - 1
+		UIKit.button(v, "The Ending" if last else "Next Chapter",
+			func(): leave.emit("ending" if last else "chapter", {"chapter": cfg.chapter + (0 if last else 1)}), 520)
+	elif cfg.mode == "survival" and result >= 0:
 		if result > 0:
 			next.stage = cfg.stage + 1
 			next.opponent = ["cat", "watcher", "grandmaster", "nightmare", "executioner"][next.stage % 5]
@@ -1170,5 +1240,8 @@ func _show_results(why: String) -> void:
 			next.difficulty = cfg.get("base_difficulty", 1)
 		UIKit.button(v, "Retry" if result < 0 else "Play Again", func(): leave.emit("match", next), 520)
 	var row := UIKit.hbox(v)
-	UIKit.button(row, "Puzzle List" if puzzle else "Change Opponent", func(): leave.emit("puzzles" if puzzle else "opponents", cfg), 255)
+	if cfg.mode == "story":
+		UIKit.button(row, "Chapter List", func(): leave.emit("story", cfg), 255)
+	else:
+		UIKit.button(row, "Puzzle List" if puzzle else "Change Opponent", func(): leave.emit("puzzles" if puzzle else "opponents", cfg), 255)
 	UIKit.button(row, "Main Menu", func(): leave.emit("menu", cfg), 255)

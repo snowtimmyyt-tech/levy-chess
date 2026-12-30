@@ -591,7 +591,152 @@ func _run() -> void:
 	s2._ready()
 	check("progress saved", s2.stats.played == save.stats.played)
 	s2.free()
+	await extras(settings, save)
 	main.goto("menu")
 	await wait(1.0)
 	print("failures: ", fails)
 	quit(1 if fails else 0)
+
+
+## Story mode, two players, voices and achievements.
+func extras(settings: Node, save: Node) -> void:
+	var audio: Node = root.get_node("Audio")
+	var kept: Dictionary = save.stats.duplicate(true)
+	save.stats.story = 0
+	save.stats.achievements = []
+	settings.set_value("cheats", false)
+
+	# Story: only the first chapter is open, and winning opens the next.
+	main.goto("menu")
+	await wait(0.8)
+	await shot("20_menu")
+	await press("STORY")
+	check("chapter 1 open", not button(main.root, "chapter_0").disabled)
+	check("chapter 2 locked", button(main.root, "chapter_1").disabled)
+	await shot("21_story")
+	await press("chapter_0")
+	await wait(3.0)
+	await shot("22_chapter")
+	await press("begin_chapter")
+	var m = main.screen
+	check("chapter starts a story match", m.cfg.mode == "story" and m.opp == "pudding" and m.undos == 3)
+	await until(func(): return not m.busy)
+	m.pos = ChessPosition.new("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1")
+	m.human = 1
+	m.keys = [m.pos.key()]
+	m.board.sync(m.pos)
+	await move(m, "Ra8#")
+	check("story win", await until(func(): return m.find_child("Results", true, false) != null))
+	check("chapter 2 unlocked", save.stats.story == 1)
+	check("first win achievement", "first_win" in save.stats.achievements and "flawless" in save.stats.achievements)
+	await shot("23_story_win")
+	await press("Next Chapter")
+	check("next chapter intro", main.screen.name == "chapter" and main.screen_cfg.chapter == 1)
+	main.goto("match", {"mode": "story", "chapter": 5, "opponent": "nightmare", "difficulty": 0, "color": 1})
+	m = main.screen
+	await until(func(): return not m.busy)
+	check("boss chapter has no undo", m.undos == 0 and m.cfg.mode == "story")
+	m._award()
+	check("boss reward earned", "nightmare" in save.stats.achievements and save.stats.story == 6)
+	main.goto("ending")
+	await wait(0.8)
+	await shot("24_ending")
+
+	# Two players.
+	await wait(0.2)
+	main.goto("menu")
+	await press("TWO PLAYERS")
+	await press("Start Game")
+	m = main.screen
+	check("two players, white first", m.cfg.mode == "duel" and m.human == 1 and not m.busy)
+	await move(m, "f3")
+	check("black's turn, board turned", await until(func(): return not m.busy and m.human == -1) and m.board.flipped)
+	await wait(1.0)
+	check("computer does not move", m.history.size() == 1)
+	await move(m, "e5")
+	await until(func(): return not m.busy and m.human == 1)
+	m.undo()
+	await until(func(): return not m.busy)
+	check("undo takes one move", m.history.size() == 1 and m.human == -1)
+	await move(m, "e5")
+	await until(func(): return not m.busy and m.human == 1)
+	await move(m, "g4")
+	await until(func(): return not m.busy and m.human == -1)
+	await shot("25_duel")
+	var played: int = save.stats.played
+	await move(m, "Qh4#")
+	check("duel ends", await until(func(): return m.find_child("Results", true, false) != null))
+	check("black wins", m.result == -1)
+	check("duel not recorded, achievement given", save.stats.played == played and "friends" in save.stats.achievements)
+	await shot("26_duel_end")
+
+	# Rewards are locked until earned.
+	save.stats.achievements = ["nightmare"]
+	main.goto("settings")
+	await wait(0.8)
+	var boards: OptionButton = null
+	var pieces: OptionButton = null
+	for o in main.screen.find_children("*", "OptionButton", true, false):
+		if o.item_count == 9 and o.get_item_text(7).begins_with("Gold"):
+			boards = o
+		if o.item_count == 7 and o.get_item_text(5).begins_with("Obsidian"):
+			pieces = o
+	check("locked rewards", boards != null and boards.is_item_disabled(7) and not boards.is_item_disabled(8) and pieces.is_item_disabled(5) and pieces.is_item_disabled(6))
+	main.screen.find_child("tabs", true, false).current_tab = 3
+	await shot("27_locked")
+	var look: Array = [settings.value("board_theme"), settings.value("piece_style")]
+	for style in [[7, 5], [8, 6]]:
+		settings.set_value("board_theme", style[0])
+		settings.set_value("piece_style", style[1])
+		main.goto("match", {"mode": "duel", "opponent": "watcher", "difficulty": 1, "color": 1})
+		await wait(1.0)
+		await shot("28_reward_%d" % style[0])
+	settings.set_value("board_theme", look[0])
+	settings.set_value("piece_style", look[1])
+	save.stats.achievements = []
+	save.unlock("story")
+	main.goto("achievements")
+	await wait(1.0)
+	await shot("29_achievements")
+
+	# Voice files: import, play, delete, and save a take.
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var data := PackedByteArray()
+	data.resize(22050)
+	for i in 11025:
+		data.encode_s16(i * 2, int(sin(i * 0.1) * 12000))
+	wav.data = data
+	var had: String = audio.voice_file("watcher", "intro")
+	check("a take is saved", audio.save_take(wav, "cat", "ascend_break") if audio.voice_file("cat", "ascend_break") == "" else true)
+	var made: String = audio.voice_file("cat", "ascend_break")
+	var clip = audio.load_clip(made)
+	check("saved take loads", clip != null and absf(clip.get_length() - 0.5) < 0.05)
+	audio.line("cat", "ascend_break", "test")
+	check("recording replaces the computer voice", audio.spoken.back() == "file:" + made)
+	var quiet := wav.duplicate()
+	var none := PackedByteArray()
+	none.resize(22050)
+	quiet.data = none
+	check("silent take refused", not audio.save_take(quiet, "cat", "bad"))
+	if had == "":
+		check("import a sound file", audio.import_voice("watcher", "intro", ProjectSettings.globalize_path("res://assets/audio/check.wav")))
+		check("imported clip loads", audio.load_clip(audio.voice_file("watcher", "intro")) != null)
+		audio.remove_voice("watcher", "intro")
+		check("voice file deleted", audio.voice_file("watcher", "intro") == "")
+	check("bad file refused", not audio.import_voice("watcher", "intro", ProjectSettings.globalize_path("res://project.godot")))
+	main.goto("voices")
+	await wait(1.0)
+	var studio = main.screen.get_child(0)
+	check("studio lists every line", studio.find_child("record_intro", true, false) != null and studio.find_child("record_cheating", true, false) != null)
+	await shot("30_studio")
+	studio.toggle("intro")
+	await wait(0.6)
+	studio.stop_recording()
+	check("recording without a microphone signal saves nothing", audio.voice_file("watcher", "intro") == had)
+	audio.remove_voice("cat", "ascend_break")
+
+	save.stats.clear()
+	save.stats.merge(kept)
+	save.write()

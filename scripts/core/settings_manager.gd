@@ -17,7 +17,7 @@ const DEFAULTS := {
 	"horror_mode": false, "jumpscares": true, "show_moves": true, "show_grades": true,
 	"coords": true, "board_theme": 0, "board_picture": "", "board_light": "#d9c9a3", "board_dark": "#4a2b63",
 	"piece_style": 0, "piece_set": "", "white_color": "#e8e0c8", "black_color": "#3b0d12", "camera_view": 0, "speed": 1,
-	"blood_amount": 2, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0,
+	"blood_amount": 2, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0, "duel_flip": true,
 }
 
 var data: Dictionary = DEFAULTS.duplicate(true)
@@ -28,6 +28,12 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+			# A little room echo, so music and pieces sound like they are in one.
+			var room := AudioEffectReverb.new()
+			room.room_size = 0.75 if bus == "Music" else 0.4
+			room.wet = 0.2 if bus == "Music" else 0.09
+			room.dry = 0.95
+			AudioServer.add_bus_effect(AudioServer.bus_count - 1, room)
 	load_settings()
 	apply()
 
@@ -61,8 +67,8 @@ func load_settings() -> void:
 		data.blood_amount = 0
 	data.blood_amount = clampi(data.blood_amount, 0, BLOOD_AMOUNTS.size() - 1)
 	data.blood_color = clampi(data.blood_color, 0, BLOOD_COLORS.size() - 1)
-	data.board_theme = clampi(data.board_theme, 0, 6)
-	data.piece_style = clampi(data.piece_style, 0, 4)
+	data.board_theme = clampi(data.board_theme, 0, 8)
+	data.piece_style = clampi(data.piece_style, 0, 6)
 	data.camera_view = clampi(data.camera_view, 0, 1)
 	data.speed = clampi(data.speed, 0, 2)
 	data.resolution = clampi(data.resolution, 0, RESOLUTIONS.size() - 1)

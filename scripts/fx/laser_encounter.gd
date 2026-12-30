@@ -371,7 +371,7 @@ func _hit() -> void:
 	_boss.set_mood("laugh", 1.2)
 	_title.text = "“%s”" % Opponents.DATA[opponent].lines.laser_hit
 	_title_until = time + 1.2
-	Audio.speak(_title.text, opponent)
+	Audio.line(opponent, "laser_hit", _title.text)
 	if lives <= 0:
 		_finish(false)
 

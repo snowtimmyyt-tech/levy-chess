@@ -10,6 +10,8 @@ var overlay: Control
 var chosen := "grandmaster"
 var difficulty := 1
 var color := 1
+var screen_cfg := {}
+var toasts: VBoxContainer
 
 
 func _ready() -> void:
@@ -38,6 +40,19 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UIKit.theme()
 	ui.add_child(root)
+	var top := Control.new()
+	top.set_anchors_preset(Control.PRESET_FULL_RECT)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.theme = root.theme
+	ui.add_child(top)
+	toasts = VBoxContainer.new()
+	toasts.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	toasts.offset_left = -372
+	toasts.offset_right = -12
+	toasts.offset_top = 10
+	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(toasts)
+	Save.unlocked.connect(_toast)
 	Settings.changed.connect(_apply_quality.bind(e))
 	_apply_quality(e)
 	goto("menu")
@@ -53,6 +68,23 @@ func _apply_quality(e: Environment) -> void:
 	board.set_quality(Settings.value("quality"))
 
 
+## A short notice when an achievement is earned.
+func _toast(id: String) -> void:
+	var a := Achievements.find(id)
+	var p := UIKit.panel(toasts)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var text: String = "ACHIEVEMENT: %s" % a.name
+	p.custom_minimum_size.x = 360
+	if a.reward != "":
+		text += "\nUnlocked: %s (Settings, Style)" % a.reward
+	UIKit.label(p, text, 20, Color(1, 0.85, 0.4))
+	Audio.play("brilliant")
+	var t := p.create_tween()
+	t.tween_interval(3.5)
+	t.tween_property(p, "modulate:a", 0.0, 0.8)
+	t.tween_callback(p.queue_free)
+
+
 func goto(where: String, cfg: Dictionary = {}) -> void:
 	if where == "settings_overlay":
 		_settings_overlay()
@@ -66,6 +98,7 @@ func goto(where: String, cfg: Dictionary = {}) -> void:
 		screen.leave.connect(func(w, c): goto.call_deferred(w, c))
 		root.add_child(screen)
 		return
+	screen_cfg = cfg
 	screen = Control.new()
 	screen.name = where
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -84,8 +117,8 @@ func goto(where: String, cfg: Dictionary = {}) -> void:
 
 
 func _left_column(heading: String, width: int = 340) -> VBoxContainer:
-	var v := UIKit.vbox(screen, 10)
-	v.position = Vector2(90, 70)
+	var v := UIKit.vbox(screen, 8)
+	v.position = Vector2(90, 46)
 	v.custom_minimum_size.x = width
 	UIKit.title(v, heading, 46)
 	return v
@@ -99,12 +132,17 @@ func _centre_column(heading: String) -> VBoxContainer:
 
 func _screen_menu() -> void:
 	var v := _left_column("EVIL CHESS")
-	v.get_child(0).add_theme_font_size_override("font_size", 68)
+	v.get_child(0).autowrap_mode = TextServer.AUTOWRAP_OFF
+	v.get_child(0).add_theme_font_size_override("font_size", 54)
 	UIKit.label(v, "Every move is being watched.", 18, Color(0.75, 0.45, 0.45))
 	v.add_child(Control.new())
 	UIKit.button(v, "PLAY", goto.bind("play"), 340)
+	UIKit.button(v, "STORY", goto.bind("story"), 340)
+	UIKit.button(v, "TWO PLAYERS", goto.bind("duel"), 340)
 	UIKit.button(v, "OPPONENTS", goto.bind("opponents"), 340)
 	UIKit.button(v, "GAME MODES", goto.bind("modes"), 340)
+	UIKit.button(v, "ACHIEVEMENTS", goto.bind("achievements"), 340)
+	UIKit.button(v, "VOICE STUDIO", goto.bind("voices"), 340)
 	UIKit.button(v, "SETTINGS", goto.bind("settings"), 340)
 	UIKit.button(v, "CREDITS", goto.bind("credits"), 340)
 	UIKit.button(v, "QUIT", func(): get_tree().quit(), 340)
@@ -274,6 +312,7 @@ func _settings_widgets(box: VBoxContainer) -> void:
 	_toggle(game, "Show legal moves", "show_moves")
 	_toggle(game, "Move grades", "show_grades")
 	_slider(game, "Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0)
+	_toggle(game, "Two players: turn board", "duel_flip")
 	_style_widgets(_tab(tabs, "Style"))
 	var horror := _tab(tabs, "Horror")
 	_toggle(horror, "Horror MODE", "horror_mode").name = "horror_mode"
@@ -291,8 +330,9 @@ func _settings_widgets(box: VBoxContainer) -> void:
 func _style_widgets(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 3)
 	var note := Label.new()
-	var themes := ["Green", "Wood", "Blue", "Blood and bone", "Purple night", "Ice", "My colours"]
+	var themes := ["Green", "Wood", "Blue", "Blood and bone", "Purple night", "Ice", "My colours", "Gold", "Void"]
 	var board_pick := _option(v, "Board colours", themes, Settings.value("board_theme"), func(i): Settings.set_value("board_theme", i))
+	_lock(board_pick, Achievements.BOARDS)
 	_colour(v, "My light squares", "board_light", board_pick, "board_theme", 6)
 	_colour(v, "My dark squares", "board_dark", board_pick, "board_theme", 6)
 	var pictures: Array = [""] + CustomAssets.boards().keys()
@@ -313,8 +353,9 @@ func _style_widgets(v: VBoxContainer) -> void:
 					return
 			picture.add_item(name)
 			picture.select(picture.item_count - 1)), 466)
-	var styles := ["Classic", "Glass", "Neon", "Gold and silver", "My colours"]
+	var styles := ["Classic", "Glass", "Neon", "Gold and silver", "My colours", "Obsidian", "Ghost"]
 	var piece_pick := _option(v, "Piece colours", styles, Settings.value("piece_style"), func(i): Settings.set_value("piece_style", i))
+	_lock(piece_pick, Achievements.PIECES)
 	_colour(v, "My white pieces", "white_color", piece_pick, "piece_style", 4)
 	_colour(v, "My black pieces", "black_color", piece_pick, "piece_style", 4)
 	var sets: Array = [""] + CustomAssets.piece_sets().keys()
@@ -349,6 +390,14 @@ func _style_widgets(v: VBoxContainer) -> void:
 		OS.shell_open(ProjectSettings.globalize_path("user://")), 466)
 	note.add_theme_font_size_override("font_size", 14)
 	v.add_child(note)
+
+
+## Greys out rewards that have not been earned yet.
+func _lock(list: OptionButton, rewards: Dictionary) -> void:
+	for index in rewards:
+		if not Achievements.has(rewards[index]):
+			list.set_item_disabled(index, true)
+			list.set_item_text(index, "%s (locked: %s)" % [list.get_item_text(index), Achievements.find(rewards[index]).name])
 
 
 ## A colour picker that also switches its list to "My colours".
@@ -429,3 +478,76 @@ func _screen_credits() -> void:
 	UIKit.label(v, "EVIL CHESS\n\nAn original horror chess game.\nAll characters, models, sounds and music were made for this project.\n\nBuilt with Godot Engine (MIT licence).\n\nNot affiliated with or endorsed by Roblox or Levy Rozman.", 19).custom_minimum_size.x = 600
 	UIKit.label(v, "Godot Engine © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.", 13, Color(0.6, 0.5, 0.5))
 	UIKit.button(v, "Back", goto.bind("menu"), 600)
+
+
+# ---- story, two players, achievements, voices -------------------------------
+
+func _screen_story() -> void:
+	var v := _centre_column("Story")
+	_match_options(v)
+	for i in Story.CHAPTERS.size():
+		var c: Dictionary = Story.CHAPTERS[i]
+		var open := Story.unlocked(i)
+		var mark := "✓ " if i < Save.stats.story else ""
+		var text := "%s%d.  %s  —  %s" % [mark, i + 1, c.title, Opponents.DATA[c.opponent].name] if open else "%d.  Locked" % (i + 1)
+		var b := UIKit.button(v, text + ("   ☠ BOSS" if c.boss and open else ""), goto.bind("chapter", {"chapter": i}), 520)
+		b.name = "chapter_%d" % i
+		b.disabled = not open
+	if Save.stats.story >= Story.CHAPTERS.size():
+		UIKit.button(v, "The Ending", goto.bind("ending"), 520)
+	UIKit.button(v, "Back", goto.bind("menu"), 520)
+
+
+func _screen_chapter() -> void:
+	var i: int = screen_cfg.chapter
+	var c: Dictionary = Story.CHAPTERS[i]
+	var v := _centre_column("Chapter %d: %s" % [i + 1, c.title])
+	v.add_child(Character.portrait(c.opponent, Vector2i(640, 300)))
+	var story := UIKit.label(v, "\n\n".join(PackedStringArray(c.scene)), 20)
+	story.custom_minimum_size.x = 640
+	story.visible_ratio = 0.0
+	story.create_tween().tween_property(story, "visible_ratio", 1.0, 3.0)
+	if c.boss:
+		UIKit.label(v, "Boss rules: no Undo, and losing to the lasers loses the game.", 15, UIKit.RED)
+	var b := UIKit.button(v, "Sit Down", func():
+		var side: int = color if color != 0 else (1 if randf() < 0.5 else -1)
+		goto("match", {"mode": "story", "chapter": i, "opponent": c.opponent, "difficulty": difficulty, "color": side}), 640)
+	b.name = "begin_chapter"
+	UIKit.button(v, "Back", goto.bind("story"), 640)
+	Audio.speak(" ".join(PackedStringArray(c.scene)))
+
+
+func _screen_ending() -> void:
+	var v := _centre_column("The Way Out")
+	UIKit.label(v, Story.ENDING, 22).custom_minimum_size.x = 640
+	UIKit.button(v, "Main Menu", goto.bind("menu"), 640)
+	Audio.speak(Story.ENDING)
+
+
+func _screen_duel() -> void:
+	var v := _centre_column("Two Players")
+	UIKit.label(v, "Two people, one computer. White moves first; hand over the mouse after each move.", 17).custom_minimum_size.x = 520
+	_toggle(v, "Turn board each move", "duel_flip")
+	UIKit.button(v, "Start Game", goto.bind("match", {"mode": "duel", "opponent": "watcher", "difficulty": 1, "color": 1}), 466)
+	UIKit.button(v, "Back", goto.bind("menu"), 466)
+
+
+func _screen_achievements() -> void:
+	var done: int = Achievements.LIST.filter(func(a): return Achievements.has(a.id)).size()
+	var v := _centre_column("Achievements  %d / %d" % [done, Achievements.LIST.size()])
+	v.add_theme_constant_override("separation", 6)
+	for a in Achievements.LIST:
+		var got := Achievements.has(a.id)
+		var reward: String = "" if a.reward == "" else "   •   Reward: " + a.reward
+		var l := UIKit.label(v, "%s %s  —  %s%s" % ["★" if got else "☆", a.name, a.text, reward], 18, Color(1, 0.85, 0.4) if got else Color(0.62, 0.54, 0.54))
+		l.custom_minimum_size.x = 760
+	UIKit.label(v, "Games played with cheats do not earn game achievements.", 14, Color(0.6, 0.5, 0.5))
+	UIKit.button(v, "Back", goto.bind("menu"), 760)
+
+
+func _screen_voices() -> void:
+	var studio := VoiceStudio.new()
+	studio.opponent = chosen
+	screen.add_child(studio)
+	var back := UIKit.button(screen, "Back", goto.bind("menu"), 200)
+	back.position = Vector2(30, 30)
