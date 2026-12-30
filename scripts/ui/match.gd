@@ -328,6 +328,12 @@ func _on_square(sq: int) -> void:
 	if cheat_tool == "zap":
 		zap(sq)
 		return
+	if cheat_tool == "bomb":
+		bomb(sq)
+		return
+	if cheat_tool == "steal":
+		steal(sq)
+		return
 	if cheat_tool == "illegal" and selected >= 0 and pos.board[sq] * human <= 0:
 		illegal_move(selected, sq)
 		return
@@ -784,6 +790,7 @@ func _cheats_changed() -> void:
 		return
 	_cheat_bar = UIKit.panel(self)
 	_cheat_bar.position = Vector2(16, 320)
+	_cheat_bar.position.y = 250
 	var v := UIKit.vbox(_cheat_bar, 6)
 	UIKit.label(v, "CHEATS", 20, UIKit.RED)
 	UIKit.button(v, "Illegal move", func(): _pick_tool("illegal"), 180)
@@ -791,6 +798,10 @@ func _cheats_changed() -> void:
 	UIKit.button(v, "All queens", all_queens, 180)
 	UIKit.button(v, "Laser a piece", func(): _pick_tool("zap"), 180)
 	UIKit.button(v, "Laser ALL", laser_all, 180)
+	UIKit.button(v, "Bomb", func(): _pick_tool("bomb"), 180)
+	UIKit.button(v, "Steal a piece", func(): _pick_tool("steal"), 180)
+	UIKit.button(v, "Raise the dead", raise_dead, 180)
+	UIKit.button(v, "Pawn curse", pawn_curse, 180)
 	UIKit.button(v, "Delete board", delete_by_player, 180)
 
 
@@ -804,7 +815,8 @@ func _pick_tool(tool: String) -> void:
 	cheat_tool = "" if cheat_tool == tool else tool
 	board.clear_marks()
 	selected = -1
-	_status.text = {"": "Your move", "illegal": "Click your piece, then ANY square", "zap": "Click an enemy piece to laser it"}[cheat_tool]
+	_status.text = {"": "Your move", "illegal": "Click your piece, then ANY square", "zap": "Click an enemy piece to laser it",
+		"bomb": "Click any square: enemies there and around it explode", "steal": "Click an enemy piece to take it over"}[cheat_tool]
 
 
 ## The opponent objects, out loud.
@@ -954,6 +966,98 @@ func laser_all() -> void:
 		board.shake = 0.7
 		fx.flash(0.6)
 		Audio.play("hit")
+		_protest()
+		_next_turn()
+
+
+## Every enemy (not the king) on a square and the eight around it.
+func bomb(sq: int) -> void:
+	if not _ready_to_cheat():
+		return
+	var targets: Array = range(64).filter(func(s): return pos.board[s] * human < 0 and absi(pos.board[s]) != ChessPosition.KING and absi(s % 8 - sq % 8) <= 1 and absi(s / 8 - sq / 8) <= 1)
+	if targets.is_empty():
+		_status.text = "No enemies there to blow up."
+		return
+	if _magic(func(p: ChessPosition):
+			for s in targets:
+				p.board[s] = 0):
+		board.burst(BoardView.square_pos(sq), Color(1, 0.6, 0.05), 200)
+		for s in targets:
+			board.burst(BoardView.square_pos(s), Color(1, 0.3, 0.05))
+			board.blood(BoardView.square_pos(s))
+		board.shake = 0.8
+		fx.flash(0.7)
+		Audio.play("hit", 0.6)
+		_protest()
+		_next_turn()
+
+
+## An enemy piece changes sides.
+func steal(sq: int) -> void:
+	if not _ready_to_cheat() or pos.board[sq] * human >= 0 or absi(pos.board[sq]) == ChessPosition.KING:
+		return
+	if _magic(func(p: ChessPosition):
+			var t := absi(p.board[sq])
+			# A pawn cannot stand on the row where it would promote.
+			if t == ChessPosition.PAWN and sq / 8 == (7 if human > 0 else 0):
+				t = ChessPosition.QUEEN
+			p.board[sq] = t * human):
+		board.burst(BoardView.square_pos(sq), Color(0.6, 0.1, 1.0), 80)
+		fx.glitch(0.8)
+		Audio.play("glitch")
+		_protest()
+		_next_turn()
+
+
+## Your captured pieces return to their starting squares, where those are empty.
+func raise_dead() -> void:
+	if not _ready_to_cheat():
+		return
+	var start := ChessPosition.new().board
+	var missing := {}
+	for s in 64:
+		if start[s] * human > 0:
+			missing[start[s]] = missing.get(start[s], 0) + 1
+		if pos.board[s] * human > 0:
+			missing[pos.board[s]] = missing.get(pos.board[s], 0) - 1
+	var back := {} # square -> piece
+	for s in 64:
+		var piece: int = start[s]
+		if piece * human > 0 and absi(piece) != ChessPosition.KING and pos.board[s] == 0 and missing.get(piece, 0) > 0:
+			back[s] = piece
+			missing[piece] -= 1
+	if back.is_empty():
+		_status.text = "Nobody can rise: none lost, or their squares are taken."
+		return
+	if _magic(func(p: ChessPosition):
+			for s in back:
+				p.board[s] = back[s]):
+		for s in back:
+			board.burst(BoardView.square_pos(s), Color(0.3, 1.0, 0.4), 40)
+		fx.flash(0.3)
+		Audio.play("charge", 0.5)
+		_protest()
+		_next_turn()
+
+
+## Every enemy piece except the king shrinks into a pawn.
+func pawn_curse() -> void:
+	if not _ready_to_cheat():
+		return
+	# A pawn cannot stand on its own promotion row, so pieces there are spared.
+	var spared := 7 if human < 0 else 0
+	var targets: Array = range(64).filter(func(s): return pos.board[s] * human < 0 and s / 8 != spared and absi(pos.board[s]) not in [ChessPosition.PAWN, ChessPosition.KING])
+	if targets.is_empty():
+		_status.text = "Nothing left to curse."
+		return
+	if _magic(func(p: ChessPosition):
+			for s in targets:
+				p.board[s] = -ChessPosition.PAWN * human):
+		for s in targets:
+			board.burst(BoardView.square_pos(s), Color(0.6, 0.1, 1.0), 40)
+		board.shake = 0.4
+		fx.glitch(1.0)
+		Audio.play("glitch", 0.7)
 		_protest()
 		_next_turn()
 

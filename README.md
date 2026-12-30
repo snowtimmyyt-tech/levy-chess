@@ -38,7 +38,7 @@ between encounters (Boss Battles: 10). The queen trigger fires once per match.
 
 ## Gore and tantrums
 Captures splash blood that stays on the board; the opponent's captures come with eye beams and a crushing
-hand. In Settings you can set the amount (Off, Some, Lots, Everywhere) and colour, for all characters or for
+hand. In Settings you can set the amount (Off, Some, Lots, Everywhere, BLOODBATH) and colour, for all characters or for
 each one. Custom characters can give a default with `"blood_color": "#2f8f12"`. Mr. Gambit has a small chance each turn, after move 5, of deleting the
 board: the game ends and counts for nobody.
 
@@ -91,7 +91,8 @@ You cannot undo past a double move.
 
 ## Cheats and voices
 Press **Cheats** during a game (or use Settings → Cheats): opponents lose their abilities and you get buttons:
-illegal move, move twice, all queens, laser a piece, laser all, delete board. They protest out loud. Those games are not saved.
+illegal move, move twice, all queens, laser a piece, laser all, bomb (3x3), steal a piece,
+raise the dead, pawn curse, delete board. They protest out loud. Those games are not saved.
 
 **Voices** (Settings → General) reads character lines and warnings aloud using the voices installed in
 Windows. Custom characters can set `speech_pitch` and `speech_rate`.

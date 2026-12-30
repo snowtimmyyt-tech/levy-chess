@@ -257,6 +257,50 @@ func burst(at: Vector3, color: Color, amount: int = 40) -> void:
 	get_tree().create_timer(1.4).timeout.connect(p.queue_free)
 
 
+## A geyser that keeps pumping for a moment after the piece is gone.
+func _fountain(at: Vector3, colour: Color, power: float) -> void:
+	var p := CPUParticles3D.new()
+	var drop := SphereMesh.new()
+	drop.radius = 0.045
+	drop.height = 0.09
+	drop.radial_segments = 6
+	drop.rings = 3
+	p.mesh = drop
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour
+	mat.roughness = 0.1
+	p.material_override = mat
+	p.amount = [60, 140, 240][Settings.value("quality")] + mini(int(20 * power), 260)
+	p.lifetime = 0.9
+	p.direction = Vector3.UP
+	p.spread = 14.0 + power
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 4.0 + minf(power, 14.0) * 0.25
+	p.position = at + Vector3(0, 0.15, 0)
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.2 + minf(power, 14.0) * 0.12).timeout.connect(func():
+		p.emitting = false
+		get_tree().create_timer(1.0).timeout.connect(p.queue_free))
+
+
+## A puddle that spreads outwards from where the piece died.
+func _pool(at: Vector3, colour: Color, power: float) -> void:
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.004
+	disc.radial_segments = 24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour.darkened(0.2)
+	mat.roughness = 0.05
+	var pool := _mesh(_gore, disc, mat)
+	pool.position = Vector3(at.x, 0.004 + randf() * 0.001, at.z)
+	pool.scale = Vector3(0.1, 1, 0.1)
+	var size := 0.4 + minf(power, 14.0) * 0.06
+	pool.create_tween().tween_property(pool, "scale", Vector3(size, 1, size * randf_range(0.8, 1.0)), 2.0).set_ease(Tween.EASE_OUT)
+
+
 ## Spray, pools and stains that stay on the board for the rest of the match.
 func blood(at: Vector3) -> void:
 	var power: float = Settings.blood_multiplier(blood_id)
@@ -267,7 +311,9 @@ func blood(at: Vector3) -> void:
 	Audio.play("splat", randf_range(0.85, 1.15))
 	if power > 2:
 		Audio.play("splat", randf_range(0.6, 0.8))
-	burst(at, colour, int(160 * power))
+	burst(at, colour, mini(int(160 * power), 1200))
+	_fountain(at, colour, power)
+	_pool(at, colour, power)
 	# A few shades of one shared disc keeps hundreds of stains cheap.
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.0
@@ -293,7 +339,7 @@ func blood(at: Vector3) -> void:
 		stain.position = p
 		stain.scale = Vector3(radius, 1, radius * randf_range(0.6, 1.0))
 		stain.rotation.y = randf() * TAU
-	var limit: int = [300, 800, 1500][quality]
+	var limit: int = [500, 1400, 2600][quality]
 	while _gore.get_child_count() > limit:
 		var old := _gore.get_child(0)
 		_gore.remove_child(old)

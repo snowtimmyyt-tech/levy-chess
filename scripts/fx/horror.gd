@@ -66,19 +66,26 @@ func blackout(strength: float = 0.9) -> void:
 ## Blood on the screen itself, only at the higher amounts. Stays at the edges
 ## so the board remains readable, then runs down and fades.
 func splatter(colour: Color, power: float) -> void:
-	if power < 2:
+	if power < 1:
 		return
 	var view := _drips.get_viewport_rect().size
-	for i in int(power * 3):
+	for i in mini(int(power * 6), 70):
+		if _drips.get_child_count() > 160:
+			break
 		var blot := Polygon2D.new()
 		var points := PackedVector2Array()
-		var radius := randf_range(14, 20 + power * 14)
+		var radius := randf_range(14, 24 + minf(power, 10.0) * 14)
 		for k in 14:
 			points.append(Vector2.from_angle(TAU * k / 14) * radius * randf_range(0.6, 1.25))
 		blot.polygon = points
 		blot.color = Color(colour, 0.85)
 		var x := randf_range(0.0, 0.14) if randf() < 0.5 else randf_range(0.86, 1.0)
 		blot.position = Vector2(x * view.x, randf() * view.y * 0.85)
+		# At the highest settings some of it hits the middle of the screen too.
+		if power >= 8 and i % 6 == 0:
+			blot.position.x = randf_range(0.15, 0.85) * view.x
+			blot.position.y = randf_range(0.0, 0.25) * view.y
+			blot.color.a = 0.6
 		_drips.add_child(blot)
 		var t := blot.create_tween().set_parallel()
 		t.tween_property(blot, "position:y", blot.position.y + randf_range(30, 160), 2.6)

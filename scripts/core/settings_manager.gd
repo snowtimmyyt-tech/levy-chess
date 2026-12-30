@@ -5,8 +5,8 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
-const BLOOD_AMOUNTS := ["Off", "Some", "Lots", "Everywhere"]
-const BLOOD_MULTIPLIER := [0.0, 1.0, 2.5, 5.0]
+const BLOOD_AMOUNTS := ["Off", "Some", "Lots", "Everywhere", "BLOODBATH"]
+const BLOOD_MULTIPLIER := [0.0, 1.5, 4.0, 8.0, 14.0]
 const BLOOD_COLORS := ["Character's own", "Red", "Black", "Green", "Purple", "Blue", "Gold", "Pink"]
 const BLOOD_VALUES := ["", "#8c0003", "#0d0508", "#2f8f12", "#5b148f", "#1240a8", "#b88a0a", "#d4307a"]
 const DEFAULTS := {
@@ -17,7 +17,7 @@ const DEFAULTS := {
 	"horror_mode": false, "jumpscares": true, "show_moves": true, "show_grades": true,
 	"coords": true, "board_theme": 0, "board_picture": "", "board_light": "#d9c9a3", "board_dark": "#4a2b63",
 	"piece_style": 0, "piece_set": "", "white_color": "#e8e0c8", "black_color": "#3b0d12", "camera_view": 0, "speed": 1,
-	"blood_amount": 2, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0, "duel_flip": true,
+	"blood_amount": 3, "blood_color": 0, "blood_by": {}, "mouse_sensitivity": 1.0, "duel_flip": true,
 }
 
 var data: Dictionary = DEFAULTS.duplicate(true)

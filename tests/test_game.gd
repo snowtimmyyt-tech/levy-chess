@@ -592,6 +592,7 @@ func _run() -> void:
 	check("progress saved", s2.stats.played == save.stats.played)
 	s2.free()
 	await extras(settings, save)
+	await powers(settings)
 	main.goto("menu")
 	await wait(1.0)
 	print("failures: ", fails)
@@ -740,3 +741,52 @@ func extras(settings: Node, save: Node) -> void:
 	save.stats.clear()
 	save.stats.merge(kept)
 	save.write()
+
+
+## The newer cheat powers, and the bloodiest setting.
+func powers(settings: Node) -> void:
+	var was: Array = [settings.value("cheats"), settings.value("blood_amount")]
+	settings.set_value("cheats", true)
+	settings.set_blood("", 4, 0)
+	main.goto("match", {"mode": "classic", "opponent": "cat", "difficulty": 0, "color": 1})
+	var m = main.screen
+	await until(func(): return not m.busy)
+	for name in ["Bomb", "Steal a piece", "Raise the dead", "Pawn curse"]:
+		check("cheat button " + name, button(m, name) != null)
+	var set_up := func(fen: String):
+		m.pos = ChessPosition.new(fen)
+		m.keys = [m.pos.key()]
+		m.board.sync(m.pos)
+		m._next_turn()
+
+	set_up.call("4k3/3ppp2/8/8/8/8/8/4K2R w - - 0 1")
+	m.bomb(52) # e7: d7, e7, f7 and the king at e8, which survives
+	check("bomb clears enemies but not the king", m.pos.board[51] == 0 and m.pos.board[52] == 0 and m.pos.board[53] == 0 and m.pos.board[60] == -6)
+	check("BLOODBATH stains the board", m.board._gore.get_child_count() > 500)
+	await wait(0.7)
+	await shot("31_bloodbath")
+
+	set_up.call("4k3/8/8/3q4/8/8/8/4K3 w - - 0 1")
+	m.steal(35)
+	check("stolen queen is yours", m.pos.board[35] == 5)
+	set_up.call("p3k3/8/8/8/8/8/8/4K3 w - - 0 1")
+	m.steal(56)
+	check("stolen pawn on the last row becomes a queen", m.pos.board[56] == 5)
+
+	set_up.call("4k3/7p/8/8/8/8/8/4K3 w - - 0 1")
+	m.raise_dead()
+	check("the dead rise", m.pos.board[3] == 5 and m.pos.board[0] == 4 and range(8, 16).all(func(s): return m.pos.board[s] == 1))
+
+	set_up.call("rnbqkbnr/8/8/8/8/8/8/R3K3 w - - 0 1")
+	m.pos.board[35] = -5
+	m.pos.board[0] = 0
+	m.board.sync(m.pos)
+	m.pawn_curse()
+	check("pawn curse", m.pos.board[35] == -1 and m.pos.board[59] == -1 and m.pos.board[60] == -6)
+	await until(func(): return not m.busy or m.over)
+	check("game carries on after the curse", not m.pos.legal_moves().is_empty())
+	await wait(0.5)
+	await shot("32_powers")
+	m.board.clear_blood()
+	settings.set_value("cheats", was[0])
+	settings.set_blood("", was[1], 0)
