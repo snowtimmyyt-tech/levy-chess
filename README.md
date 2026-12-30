@@ -93,7 +93,7 @@ You cannot undo past a double move.
 Press **Cheats** during a game (or use Settings → Cheats): opponents lose their abilities and you get buttons:
 illegal move, move twice, all queens, laser a piece, laser all, bomb (3x3), steal a piece,
 raise the dead, pawn curse, crown a piece, clone a piece, meteor storm (4 random pieces), earthquake,
-shove back, delete board. They protest out loud. Those games are not saved.
+shove back, knight rise, swap places, great wall, delete board. They protest out loud. Those games are not saved.
 
 **Voices** (Settings → General) reads character lines and warnings aloud using the voices installed in
 Windows. Custom characters can set `speech_pitch` and `speech_rate`.
@@ -130,3 +130,7 @@ Opponent portraits are drawn by `python3 tools/make_portraits.py`. 3D pieces are
 ## Layout
 `scripts/chess` rules, AI, move grading · `scripts/core` settings, saves, audio, opponents, puzzles ·
 `scripts/view` board, pieces, characters · `scripts/fx` lasers, horror effects · `scripts/ui` menus and match · `tests`
+
+## Font
+Headings and buttons use **Cinzel**, © The Cinzel Project Authors, under the SIL Open Font License 1.1
+(`assets/fonts/Cinzel-LICENSE.txt`).

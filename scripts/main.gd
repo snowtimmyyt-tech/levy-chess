@@ -40,6 +40,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UIKit.theme()
 	ui.add_child(root)
+	_vignette()
 	var top := Control.new()
 	top.set_anchors_preset(Control.PRESET_FULL_RECT)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -66,6 +67,24 @@ func _apply_quality(e: Environment) -> void:
 	e.fog_density = 0.035
 	e.ambient_light_energy = 0.35 if dark else 0.8
 	board.set_quality(Settings.value("quality"))
+
+
+## Darkens the edges of the picture so the menus stand out.
+func _vignette() -> void:
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.45, 1.0])
+	fade.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0.03, 0, 0.01, 0.75)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = fade
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.05, 1.05)
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(r)
 
 
 ## A short notice when an achievement is earned.
@@ -131,21 +150,31 @@ func _centre_column(heading: String) -> VBoxContainer:
 
 
 func _screen_menu() -> void:
-	var v := _left_column("EVIL CHESS")
-	v.get_child(0).autowrap_mode = TextServer.AUTOWRAP_OFF
-	v.get_child(0).add_theme_font_size_override("font_size", 54)
-	UIKit.label(v, "Every move is being watched.", 18, Color(0.75, 0.45, 0.45))
-	v.add_child(Control.new())
-	UIKit.button(v, "PLAY", goto.bind("play"), 340)
-	UIKit.button(v, "STORY", goto.bind("story"), 340)
-	UIKit.button(v, "TWO PLAYERS", goto.bind("duel"), 340)
-	UIKit.button(v, "OPPONENTS", goto.bind("opponents"), 340)
-	UIKit.button(v, "GAME MODES", goto.bind("modes"), 340)
-	UIKit.button(v, "ACHIEVEMENTS", goto.bind("achievements"), 340)
-	UIKit.button(v, "VOICE STUDIO", goto.bind("voices"), 340)
-	UIKit.button(v, "SETTINGS", goto.bind("settings"), 340)
-	UIKit.button(v, "CREDITS", goto.bind("credits"), 340)
-	UIKit.button(v, "QUIT", func(): get_tree().quit(), 340)
+	var card := UIKit.panel(screen)
+	card.position = Vector2(56, 44)
+	var v := UIKit.vbox(card, 10)
+	v.custom_minimum_size.x = 440
+	var heading := UIKit.title(v, "EVIL CHESS", 56)
+	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	UIKit.label(v, "Every move is being watched.", 17, Color(0.82, 0.5, 0.5))
+	v.add_child(HSeparator.new())
+	for entry in [["PLAY", "play"], ["STORY", "story"]]:
+		var big := UIKit.button(v, entry[0], goto.bind(entry[1]), 440)
+		big.custom_minimum_size.y = 72
+		big.add_theme_font_size_override("font_size", 32)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(grid)
+	for entry in [["TWO PLAYERS", "duel"], ["OPPONENTS", "opponents"], ["GAME MODES", "modes"],
+			["ACHIEVEMENTS", "achievements"], ["VOICE STUDIO", "voices"], ["SETTINGS", "settings"], ["CREDITS", "credits"]]:
+		var b := UIKit.button(grid, entry[0], goto.bind(entry[1]), 215)
+		b.custom_minimum_size.y = 58
+		b.add_theme_font_size_override("font_size", 17)
+	var quit := UIKit.button(grid, "QUIT", func(): get_tree().quit(), 215)
+	quit.custom_minimum_size.y = 58
+	quit.add_theme_font_size_override("font_size", 17)
 
 
 func _option(parent: Node, caption: String, items: Array, selected: int, action: Callable) -> OptionButton:
@@ -293,6 +322,7 @@ func _slider(v: VBoxContainer, caption: String, key: String, low: float, high: f
 func _settings_widgets(box: VBoxContainer) -> void:
 	var tabs := TabContainer.new()
 	tabs.name = "tabs"
+	tabs.custom_minimum_size.x = 620
 	box.add_child(tabs)
 	var video := _tab(tabs, "Video")
 	_option(video, "Resolution", Settings.RESOLUTIONS.map(func(r): return "%d x %d" % [r.x, r.y]), Settings.value("resolution"), func(i): Settings.set_value("resolution", i))
@@ -475,7 +505,7 @@ func _settings_overlay() -> void:
 
 func _screen_credits() -> void:
 	var v := _centre_column("Credits")
-	UIKit.label(v, "EVIL CHESS\n\nAn original horror chess game.\nAll characters, models, sounds and music were made for this project.\n\nBuilt with Godot Engine (MIT licence).\n\nNot affiliated with or endorsed by Roblox or Levy Rozman.", 19).custom_minimum_size.x = 600
+	UIKit.label(v, "EVIL CHESS\n\nAn original horror chess game.\nAll characters, models, sounds and music were made for this project.\n\nBuilt with Godot Engine (MIT licence).\nHeading font: Cinzel, © The Cinzel Project Authors (SIL Open Font License 1.1).\n\nNot affiliated with or endorsed by Roblox or Levy Rozman.", 19).custom_minimum_size.x = 600
 	UIKit.label(v, "Godot Engine © 2014-present Godot Engine contributors, © 2007-2014 Juan Linietsky, Ariel Manzur.", 13, Color(0.6, 0.5, 0.5))
 	UIKit.button(v, "Back", goto.bind("menu"), 600)
 

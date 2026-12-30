@@ -76,6 +76,31 @@ var _hint: Button
 var _dialog: Control
 var _side: Control
 var took_back := false
+var swap_from := -1
+var _taken: Array = [] # two rows of captured pieces
+var _power_buttons := {}
+
+## Cheat powers: id (icon name), button text, what it does.
+const POWERS := [
+	["illegal", "Illegal move", "Move any of your pieces anywhere"],
+	["twice", "Move twice", "Take two turns in a row"],
+	["queens", "All queens", "Your pieces become queens for a while"],
+	["zap", "Laser a piece", "Burn one enemy piece"],
+	["laser_all", "Laser ALL", "Burn every enemy piece but the king"],
+	["bomb", "Bomb", "Blow up a 3 by 3 area"],
+	["steal", "Steal a piece", "An enemy piece joins you"],
+	["raise", "Raise the dead", "Lost pieces return"],
+	["curse", "Pawn curse", "Enemy pieces shrink into pawns"],
+	["crown", "Crown a piece", "Turn your piece into a queen"],
+	["clone", "Clone a piece", "Copy one of your pieces"],
+	["meteor", "Meteor storm", "Destroy four random enemies"],
+	["quake", "Earthquake", "Throw enemy pieces around"],
+	["shove", "Shove back", "Push the enemy one row home"],
+	["knights", "Knight rise", "Your pawns become knights"],
+	["swap", "Swap places", "Trade places with an enemy piece"],
+	["wall", "Great wall", "Fill your third row with pawns"],
+	["delete", "Delete board", "Wipe the whole board"],
+]
 
 
 func _init(config: Dictionary, board_view: BoardView, horror: HorrorFX) -> void:
@@ -85,6 +110,7 @@ func _init(config: Dictionary, board_view: BoardView, horror: HorrorFX) -> void:
 
 
 func _ready() -> void:
+	board.aside = 1.55
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	opp = cfg.opponent
@@ -123,7 +149,7 @@ func _ready() -> void:
 func _build_hud() -> void:
 	_side = UIKit.panel(self)
 	_side.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_side.offset_left = -440
+	_side.offset_left = -420
 	_side.offset_right = -16
 	_side.offset_top = 16
 	_side.offset_bottom = -16
@@ -133,7 +159,7 @@ func _build_hud() -> void:
 	var mode_name: String = {"classic": "Classic Horror Chess", "training": "Training", "survival": "Survival - stage %d" % (cfg.get("stage", 0) + 1), "boss": "Boss Battle", "puzzle": "Puzzle", "duel": "One computer, take turns",
 		"story": "Story - chapter %d" % (cfg.get("chapter", 0) + 1)}[cfg.mode]
 	UIKit.label(v, mode_name if _duel() else "%s  •  %s" % [mode_name, Opponents.DIFFICULTY[cfg.difficulty]], 15, Color(0.7, 0.55, 0.55))
-	_portrait = Character.portrait(opp, Vector2i(400, 270))
+	_portrait = Character.portrait(opp, Vector2i(380, 232))
 	v.add_child(_portrait)
 	_character = _portrait.get_meta("character")
 	_speech = UIKit.label(v, "", 19, Color(1, 0.8, 0.75))
@@ -146,6 +172,12 @@ func _build_hud() -> void:
 	_speech.add_theme_color_override("font_color", Color(0.12, 0.05, 0.07))
 	_portrait.visible = not _duel()
 	_speech.visible = not _duel()
+	_taken.clear()
+	for i in 2:
+		var line := UIKit.hbox(v, 1)
+		line.alignment = BoxContainer.ALIGNMENT_BEGIN
+		line.custom_minimum_size.y = 28
+		_taken.append(line)
 	_grade = UIKit.label(v, "", 26)
 	_status = UIKit.label(v, "", 17, Color(0.75, 0.75, 0.8))
 	_banner = Label.new()
@@ -165,14 +197,14 @@ func _build_hud() -> void:
 	_moves.add_theme_font_size_override("normal_font_size", 17)
 	v.add_child(_moves)
 	var row := UIKit.hbox(v, 8)
-	_undo = UIKit.button(row, "Undo", undo, 128)
-	_hint = UIKit.button(row, "Hint", hint, 128)
+	_undo = UIKit.button(row, "Undo", undo, 120)
+	_hint = UIKit.button(row, "Hint", hint, 120)
 	_hint.visible = cfg.mode in ["training", "puzzle"]
-	UIKit.button(row, "Restart", func(): leave.emit("match", cfg), 128)
+	UIKit.button(row, "Restart", func(): leave.emit("match", cfg), 120)
 	if cfg.mode not in ["puzzle", "duel"]:
-		_cheat_button = UIKit.button(v, "Cheats", toggle_cheats, 400)
+		_cheat_button = UIKit.button(v, "Cheats", toggle_cheats, 380)
 		_cheat_button.name = "cheats_toggle"
-	UIKit.button(v, "Menu", _pause, 400)
+	UIKit.button(v, "Menu", _pause, 380)
 	if cfg.mode == "training":
 		var box := UIKit.panel(self)
 		box.position = Vector2(16, 16)
@@ -208,7 +240,45 @@ func _react(mood: String, line: String) -> void:
 	_say("“%s”" % Opponents.DATA[opp].lines[line], line)
 
 
+## What each side has lost, compared with a normal starting set.
+func _show_taken() -> void:
+	var start := {1: 8, 2: 2, 3: 2, 4: 2, 5: 1}
+	var worth := {1: 1, 2: 3, 3: 3, 4: 5, 5: 9}
+	var material := {1: 0, -1: 0}
+	for s in 64:
+		var t := absi(pos.board[s])
+		if t >= 1 and t <= 5:
+			material[signi(pos.board[s])] += worth[t]
+	# Row 0: pieces White has captured. Row 1: pieces Black has captured.
+	for i in 2:
+		var row: HBoxContainer = _taken[i]
+		for c in row.get_children():
+			row.remove_child(c)
+			c.queue_free()
+		var by := 1 if i == 0 else -1
+		var who := UIKit.label(row, ("White" if by > 0 else "Black") if _duel() else ("You" if by == human else "Them"), 14, Color(0.7, 0.58, 0.58), false)
+		who.autowrap_mode = TextServer.AUTOWRAP_OFF
+		who.custom_minimum_size.x = 52
+		for t in [5, 4, 3, 2, 1]:
+			var left := 0
+			for s in 64:
+				if pos.board[s] == -by * t:
+					left += 1
+			for n in maxi(0, start[t] - left):
+				var icon := TextureRect.new()
+				icon.texture = load("res://assets/ui/%s%d.svg" % ["b" if by > 0 else "w", t])
+				icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				icon.custom_minimum_size = Vector2(19, 24)
+				row.add_child(icon)
+		var lead: int = material[by] - material[-by]
+		if lead > 0:
+			var plus := UIKit.label(row, " +%d" % lead, 16, Color(0.55, 0.95, 0.55), false)
+			plus.autowrap_mode = TextServer.AUTOWRAP_OFF
+
+
 func _refresh() -> void:
+	_show_taken()
 	var text := ""
 	for i in history.size():
 		var h: Dictionary = history[i]
@@ -339,6 +409,14 @@ func _on_square(sq: int) -> void:
 		return
 	if cheat_tool == "clone":
 		clone(sq)
+		return
+	if cheat_tool == "swap":
+		if pos.board[sq] * human > 0 and absi(pos.board[sq]) != ChessPosition.KING:
+			swap_from = sq
+			board.clear_marks()
+			board.mark(sq, Color(1, 0.9, 0.2, 0.45))
+		elif swap_from >= 0:
+			swap(swap_from, sq)
 		return
 	if cheat_tool == "illegal" and selected >= 0 and pos.board[sq] * human <= 0:
 		illegal_move(selected, sq)
@@ -788,39 +866,54 @@ func _cheats_changed() -> void:
 		if _cheat_bar:
 			_cheat_bar.queue_free()
 			_cheat_bar = null
+			board.aside = 1.55
 		return
 	cheated = true
 	charge = -1
 	_banner.text = ""
 	if _cheat_bar:
 		return
+	board.aside = 1.2
 	_cheat_bar = UIKit.panel(self)
-	_cheat_bar.position = Vector2(8, 320)
-	_cheat_bar.position.y = 230
-	var v := UIKit.vbox(_cheat_bar, 3)
-	UIKit.label(v, "CHEATS", 20, UIKit.RED)
-	UIKit.button(v, "Illegal move", func(): _pick_tool("illegal"), 180)
-	UIKit.button(v, "Move twice", arm_double, 180)
-	UIKit.button(v, "All queens", all_queens, 180)
-	UIKit.button(v, "Laser a piece", func(): _pick_tool("zap"), 180)
-	UIKit.button(v, "Laser ALL", laser_all, 180)
-	UIKit.button(v, "Bomb", func(): _pick_tool("bomb"), 180)
-	UIKit.button(v, "Steal a piece", func(): _pick_tool("steal"), 180)
-	UIKit.button(v, "Raise the dead", raise_dead, 180)
-	UIKit.button(v, "Pawn curse", pawn_curse, 180)
-	UIKit.button(v, "Crown a piece", func(): _pick_tool("crown"), 180)
-	UIKit.button(v, "Clone a piece", func(): _pick_tool("clone"), 180)
-	UIKit.button(v, "Meteor storm", meteor_storm, 180)
-	UIKit.button(v, "Earthquake", earthquake, 180)
-	UIKit.button(v, "Shove back", shove_back, 180)
-	UIKit.button(v, "Delete board", delete_by_player, 180)
-	for b in v.find_children("*", "Button", true, false): # keep the long list on screen
-		b.custom_minimum_size = Vector2(142, 30)
-		b.add_theme_font_size_override("font_size", 15)
+	_cheat_bar.position = Vector2(6, 176)
+	var tight: StyleBoxFlat = UIKit.theme().get_stylebox("panel", "PanelContainer")
+	tight.set_content_margin_all(6)
+	_cheat_bar.add_theme_stylebox_override("panel", tight)
+	var v := UIKit.vbox(_cheat_bar, 4)
+	var head := UIKit.title(v, "CHEATS", 20)
+	head.add_theme_constant_override("outline_size", 8)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 3)
+	grid.add_theme_constant_override("v_separation", 3)
+	v.add_child(grid)
+	var actions := {
+		"illegal": func(): _pick_tool("illegal"), "twice": arm_double, "queens": all_queens,
+		"zap": func(): _pick_tool("zap"), "laser_all": laser_all, "bomb": func(): _pick_tool("bomb"),
+		"steal": func(): _pick_tool("steal"), "raise": raise_dead, "curse": pawn_curse,
+		"crown": func(): _pick_tool("crown"), "clone": func(): _pick_tool("clone"),
+		"meteor": meteor_storm, "quake": earthquake, "shove": shove_back, "knights": knight_rise,
+		"swap": func(): _pick_tool("swap"), "wall": great_wall, "delete": delete_by_player,
+	}
+	_power_buttons.clear()
+	for power in POWERS:
+		var b := UIKit.button(grid, power[1], actions[power[0]], 93)
+		b.custom_minimum_size = Vector2(93, 60)
+		b.tooltip_text = power[2]
+		b.icon = load("res://assets/ui/%s.svg" % power[0])
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.expand_icon = true
+		b.clip_text = true
+		b.add_theme_font_override("font", ThemeDB.fallback_font)
+		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_constant_override("h_separation", 0)
 		for state in ["normal", "hover", "pressed", "disabled"]:
 			var box: StyleBoxFlat = UIKit.theme().get_stylebox(state, "Button")
-			box.set_content_margin_all(4)
+			box.set_content_margin_all(3)
+			box.shadow_size = 0
 			b.add_theme_stylebox_override(state, box)
+		_power_buttons[power[0]] = b
 
 
 func _ready_to_cheat() -> bool:
@@ -835,13 +928,25 @@ func _pick_tool(tool: String) -> void:
 	selected = -1
 	_status.text = {"": "Your move", "illegal": "Click your piece, then ANY square", "zap": "Click an enemy piece to laser it",
 		"bomb": "Click any square: enemies there and around it explode", "steal": "Click an enemy piece to take it over",
-		"crown": "Click your piece to make it a queen", "clone": "Click your piece to copy it"}[cheat_tool]
+		"crown": "Click your piece to make it a queen", "clone": "Click your piece to copy it",
+		"swap": "Click your piece, then an enemy piece"}[cheat_tool]
+	swap_from = -1
+	_light_tool()
+
+
+## The power waiting for a click stays lit.
+func _light_tool() -> void:
+	for id in _power_buttons:
+		if is_instance_valid(_power_buttons[id]):
+			_power_buttons[id].self_modulate = Color(2.2, 1.7, 0.7) if id == cheat_tool else Color.WHITE
 
 
 ## The opponent objects, out loud.
 func _protest() -> void:
 	cheated = true
 	cheat_tool = ""
+	swap_from = -1
+	_light_tool()
 	_character.set_mood("drama")
 	_say("“%s”" % Opponents.DATA[opp].lines.cheating, "cheating")
 	fx.glitch(0.5)
@@ -1207,6 +1312,70 @@ func shove_back() -> void:
 			board.burst(BoardView.square_pos(s), Color(0.8, 0.8, 0.85), 20)
 		board.shake = 0.4
 		Audio.play("castle", 0.6)
+		_protest()
+		_next_turn()
+
+
+## Every pawn you have turns into a knight.
+func knight_rise() -> void:
+	if not _ready_to_cheat():
+		return
+	var mine: Array = range(64).filter(func(s): return pos.board[s] == ChessPosition.PAWN * human)
+	if mine.is_empty():
+		_status.text = "You have no pawns left."
+		return
+	if _magic(func(p: ChessPosition):
+			for s in mine:
+				p.board[s] = ChessPosition.KNIGHT * human):
+		for s in mine:
+			board.burst(BoardView.square_pos(s), Color(0.3, 1.0, 0.4), 40)
+		fx.flash(0.3)
+		Audio.play("charge", 0.8)
+		_protest()
+		_next_turn()
+
+
+## Your piece and an enemy piece trade squares.
+func swap(mine: int, theirs: int) -> void:
+	if not _ready_to_cheat() or pos.board[mine] * human <= 0 or pos.board[theirs] * human >= 0:
+		return
+	if absi(pos.board[mine]) == ChessPosition.KING or absi(pos.board[theirs]) == ChessPosition.KING:
+		return
+	var a := pos.board[mine]
+	var b := pos.board[theirs]
+	var my_end := 7 if human > 0 else 0
+	if absi(b) == ChessPosition.PAWN and mine / 8 == 7 - my_end:
+		_status.text = "Their pawn cannot be sent to your back row."
+		return
+	if absi(a) == ChessPosition.PAWN and theirs / 8 == my_end:
+		a = ChessPosition.QUEEN * human
+	if _magic(func(p: ChessPosition):
+			p.board[theirs] = a
+			p.board[mine] = b):
+		board.burst(BoardView.square_pos(mine), Color(1, 0.8, 0.2), 50)
+		board.burst(BoardView.square_pos(theirs), Color(1, 0.8, 0.2), 50)
+		fx.glitch(0.7)
+		Audio.play("glitch", 1.3)
+		_protest()
+		_next_turn()
+
+
+## Pawns fill every empty square on your third row.
+func great_wall() -> void:
+	if not _ready_to_cheat():
+		return
+	var rank := 2 if human > 0 else 5
+	var gaps: Array = range(rank * 8, rank * 8 + 8).filter(func(s): return pos.board[s] == 0)
+	if gaps.is_empty():
+		_status.text = "Your third row is already full."
+		return
+	if _magic(func(p: ChessPosition):
+			for s in gaps:
+				p.board[s] = ChessPosition.PAWN * human):
+		for s in gaps:
+			board.burst(BoardView.square_pos(s), Color(0.8, 0.4, 0.3), 30)
+		board.shake = 0.35
+		Audio.play("castle", 0.5)
 		_protest()
 		_next_turn()
 

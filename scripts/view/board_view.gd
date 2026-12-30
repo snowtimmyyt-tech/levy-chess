@@ -11,6 +11,7 @@ var camera: Camera3D
 var flipped := false
 var interactive := false
 var menu_mode := true
+var aside := 1.55 # how far the camera sits to the side of the board in a game
 var yaw := 0.0
 var shake := 0.0
 var _t := 0.0
@@ -497,7 +498,7 @@ func _process(delta: float) -> void:
 	var p := base.rotated(Vector3.UP, angle)
 	camera.position = p
 	camera.look_at_from_position(p, look.rotated(Vector3.UP, angle if flipped else 0.0))
-	camera.h_offset = -3.2 if menu_mode else 1.55
+	camera.h_offset = -3.2 if menu_mode else aside
 	if shake > 0.001 and Settings.value("shake"):
 		camera.h_offset += randf_range(-shake, shake)
 		camera.v_offset = randf_range(-shake, shake)

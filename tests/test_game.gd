@@ -751,7 +751,7 @@ func powers(settings: Node) -> void:
 	main.goto("match", {"mode": "classic", "opponent": "cat", "difficulty": 0, "color": 1})
 	var m = main.screen
 	await until(func(): return not m.busy)
-	for name in ["Bomb", "Steal a piece", "Raise the dead", "Pawn curse", "Crown a piece", "Clone a piece", "Meteor storm", "Earthquake", "Shove back"]:
+	for name in ["Bomb", "Steal a piece", "Raise the dead", "Pawn curse", "Crown a piece", "Clone a piece", "Meteor storm", "Earthquake", "Shove back", "Knight rise", "Swap places", "Great wall"]:
 		check("cheat button " + name, button(m, name) != null)
 	var set_up := func(fen: String):
 		m.pos = ChessPosition.new(fen)
@@ -816,6 +816,22 @@ func powers(settings: Node) -> void:
 	check("shoved back one row", m.pos.board[43] == -1 and m.pos.board[35] == -2 and m.pos.board[27] == 0)
 	await wait(0.5)
 	await shot("34_shove")
+
+	set_up.call("4k3/7p/8/8/8/8/PPP5/4K3 w - - 0 1")
+	m.knight_rise()
+	check("pawns become knights", m.pos.board[8] == 2 and m.pos.board[9] == 2 and m.pos.board[10] == 2)
+	set_up.call("4k3/7p/8/3q4/8/8/P7/4K3 w - - 0 1")
+	m.swap(8, 35)
+	check("pieces trade squares", m.pos.board[35] == 1 and m.pos.board[8] == -5)
+	set_up.call("4k3/7p/8/8/8/8/8/4K3 w - - 0 1")
+	m.great_wall()
+	check("wall of pawns", range(16, 24).all(func(s): return m.pos.board[s] == 1))
+	m._pick_tool("swap")
+	check("picked power stays lit", m._power_buttons.swap.self_modulate != Color.WHITE)
+	m._pick_tool("swap")
+	await wait(0.3)
+	await shot("35_panel")
+	check("cheat panel is on screen", m._cheat_bar.get_global_rect().end.y <= 900 and m._cheat_bar.get_global_rect().end.x <= 225)
 	m.board.clear_blood()
 	settings.set_value("cheats", was[0])
 	settings.set_blood("", was[1], 0)

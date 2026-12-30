@@ -5,13 +5,28 @@ const RED := Color(0.86, 0.08, 0.12)
 const INK := Color(0.93, 0.88, 0.84)
 
 
-static func _box(bg: Color, border: Color, pad: int = 10) -> StyleBoxFlat:
+static var _fonts := {}
+
+
+## Cinzel for headings and buttons; symbols it lacks come from the default font.
+static func font(weight: int = 700) -> Font:
+	if not _fonts.has(weight):
+		var f: FontFile = load("res://assets/fonts/cinzel-latin-%d-normal.woff2" % weight)
+		f.fallbacks = [ThemeDB.fallback_font]
+		_fonts[weight] = f
+	return _fonts[weight]
+
+
+static func _box(bg: Color, border: Color, pad: int = 10, radius: int = 9, glow: Color = Color(0, 0, 0, 0.45), size: int = 4) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(6)
+	s.set_border_width_all(1)
+	s.border_width_bottom = 3
+	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(pad)
+	s.shadow_color = glow
+	s.shadow_size = size
 	return s
 
 
@@ -19,14 +34,36 @@ static func theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 19
 	for type in ["Button", "OptionButton"]:
-		t.set_stylebox("normal", type, _box(Color(0.1, 0.04, 0.05, 0.92), Color(0.35, 0.08, 0.1)))
-		t.set_stylebox("hover", type, _box(Color(0.3, 0.03, 0.06, 0.95), RED))
-		t.set_stylebox("pressed", type, _box(Color(0.5, 0.03, 0.06), Color(1, 0.4, 0.4)))
-		t.set_stylebox("disabled", type, _box(Color(0.08, 0.06, 0.07, 0.7), Color(0.2, 0.15, 0.16)))
+		t.set_stylebox("normal", type, _box(Color(0.12, 0.05, 0.065, 0.95), Color(0.46, 0.16, 0.17)))
+		t.set_stylebox("hover", type, _box(Color(0.34, 0.04, 0.08, 0.97), Color(1, 0.3, 0.3), 10, 9, Color(1, 0.05, 0.1, 0.45), 10))
+		t.set_stylebox("pressed", type, _box(Color(0.55, 0.04, 0.08), Color(1, 0.6, 0.5)))
+		t.set_stylebox("disabled", type, _box(Color(0.07, 0.055, 0.065, 0.75), Color(0.2, 0.15, 0.16)))
 		t.set_stylebox("focus", type, StyleBoxEmpty.new())
 		t.set_color("font_color", type, INK)
 		t.set_color("font_hover_color", type, Color.WHITE)
-	t.set_stylebox("panel", "PanelContainer", _box(Color(0.045, 0.02, 0.03, 0.93), Color(0.4, 0.05, 0.08), 16))
+		t.set_color("font_disabled_color", type, Color(0.5, 0.43, 0.43))
+	t.set_font("font", "Button", font())
+	var panel := _box(Color(0.052, 0.024, 0.036, 0.94), Color(0.52, 0.2, 0.18), 18, 16, Color(0, 0, 0, 0.65), 22)
+	panel.border_width_top = 3
+	panel.border_width_bottom = 1
+	t.set_stylebox("panel", "PanelContainer", panel)
+	t.set_stylebox("panel", "PopupMenu", _box(Color(0.09, 0.035, 0.05, 0.99), Color(0.6, 0.2, 0.2), 8))
+	t.set_stylebox("hover", "PopupMenu", _box(Color(0.42, 0.04, 0.09), RED, 2, 4))
+	t.set_color("font_color", "PopupMenu", INK)
+	t.set_stylebox("panel", "TooltipPanel", _box(Color(0.1, 0.03, 0.05, 0.98), Color(0.9, 0.3, 0.3), 8))
+	t.set_color("font_color", "TooltipLabel", INK)
+	t.set_stylebox("tab_selected", "TabContainer", _box(Color(0.42, 0.04, 0.09), Color(1, 0.4, 0.35), 9))
+	t.set_stylebox("tab_hovered", "TabContainer", _box(Color(0.25, 0.04, 0.07), RED, 9))
+	t.set_stylebox("tab_unselected", "TabContainer", _box(Color(0.1, 0.045, 0.06), Color(0.3, 0.12, 0.14), 9))
+	t.set_stylebox("panel", "TabContainer", _box(Color(0.03, 0.015, 0.025, 0.7), Color(0.3, 0.1, 0.12), 14))
+	t.set_font("font", "TabContainer", font())
+	t.set_stylebox("slider", "HSlider", _box(Color(0.16, 0.08, 0.1), Color(0.35, 0.12, 0.14), 3, 4, Color(0, 0, 0, 0), 0))
+	for area in ["grabber_area", "grabber_area_highlight"]:
+		t.set_stylebox(area, "HSlider", _box(Color(0.75, 0.07, 0.12), Color(1, 0.35, 0.35), 3, 4, Color(0, 0, 0, 0), 0))
+	for bar in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", bar, _box(Color(0.08, 0.04, 0.05), Color(0, 0, 0, 0), 4, 4, Color(0, 0, 0, 0), 0))
+		for grab in ["grabber", "grabber_highlight", "grabber_pressed"]:
+			t.set_stylebox(grab, bar, _box(Color(0.55, 0.1, 0.14), Color(1, 0.35, 0.35), 4, 4, Color(0, 0, 0, 0), 0))
 	t.set_color("font_color", "Label", INK)
 	t.set_color("default_color", "RichTextLabel", INK)
 	return t
@@ -45,7 +82,10 @@ static func label(parent: Node, text: String, size: int = 19, color: Color = INK
 
 
 static func title(parent: Node, text: String, size: int = 52) -> Label:
-	var l := label(parent, text, size, Color(1, 0.86, 0.84))
+	var l := label(parent, text, size, Color(1, 0.88, 0.82))
+	l.add_theme_font_override("font", font(900))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_y", 4)
 	l.add_theme_color_override("font_outline_color", Color(0.45, 0.0, 0.03))
 	l.add_theme_constant_override("outline_size", 14)
 	return l
