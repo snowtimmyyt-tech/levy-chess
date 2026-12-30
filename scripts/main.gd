@@ -57,6 +57,9 @@ func _ready() -> void:
 	Settings.changed.connect(_apply_quality.bind(e))
 	_apply_quality(e)
 	goto("menu")
+	# Only when the game itself is started, not when a test loads this scene.
+	if get_tree().current_scene == self:
+		add_child(Intro.new())
 
 
 func _apply_quality(e: Environment) -> void:

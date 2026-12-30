@@ -909,9 +909,11 @@ func _cheats_changed() -> void:
 		b.add_theme_font_size_override("font_size", 12)
 		b.add_theme_constant_override("h_separation", 0)
 		for state in ["normal", "hover", "pressed", "disabled"]:
-			var box: StyleBoxFlat = UIKit.theme().get_stylebox(state, "Button")
-			box.set_content_margin_all(3)
-			box.shadow_size = 0
+			var box := UIKit.raised(state)
+			box.content_margin_left = 3
+			box.content_margin_right = 3
+			box.content_margin_top = 2 + (5 if state == "pressed" else 0)
+			box.content_margin_bottom = 12 - (5 if state == "pressed" else 0)
 			b.add_theme_stylebox_override(state, box)
 		_power_buttons[power[0]] = b
 

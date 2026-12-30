@@ -21,6 +21,7 @@ The .exe is not code-signed, so Windows SmartScreen may warn: choose *More info 
 - Laser encounters with a different attack per opponent
 - Modes: Story, Classic, Two Players, Survival, Boss Battles, Training, Puzzles
 - A voice studio, achievements and unlockable boards and pieces
+- A short bloody intro (click or press a key to skip it)
 - Saved settings and statistics (`%APPDATA%\Godot\app_userdata\Evil Chess`)
 
 ### Laser encounter rules

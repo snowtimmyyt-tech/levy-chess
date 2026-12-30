@@ -30,18 +30,36 @@ static func _box(bg: Color, border: Color, pad: int = 10, radius: int = 9, glow:
 	return s
 
 
+## A 3D button face. The text moves down with the face when it is pressed.
+static func raised(state: String, slim: bool = false) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = load("res://assets/ui/btn_%s.png" % state)
+	s.texture_margin_left = 17
+	s.texture_margin_right = 17
+	s.texture_margin_top = 22
+	s.texture_margin_bottom = 24
+	var push: float = {"pressed": 6.0, "disabled": 1.0}.get(state, 0.0)
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = (3.0 if slim else 5.0) + push
+	s.content_margin_bottom = (11.0 if slim else 15.0) - push
+	return s
+
+
 static func theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 19
+	# Raised buttons that sink when clicked.
 	for type in ["Button", "OptionButton"]:
-		t.set_stylebox("normal", type, _box(Color(0.12, 0.05, 0.065, 0.95), Color(0.46, 0.16, 0.17)))
-		t.set_stylebox("hover", type, _box(Color(0.34, 0.04, 0.08, 0.97), Color(1, 0.3, 0.3), 10, 9, Color(1, 0.05, 0.1, 0.45), 10))
-		t.set_stylebox("pressed", type, _box(Color(0.55, 0.04, 0.08), Color(1, 0.6, 0.5)))
-		t.set_stylebox("disabled", type, _box(Color(0.07, 0.055, 0.065, 0.75), Color(0.2, 0.15, 0.16)))
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			t.set_stylebox(state, type, raised(state, type == "OptionButton"))
 		t.set_stylebox("focus", type, StyleBoxEmpty.new())
 		t.set_color("font_color", type, INK)
 		t.set_color("font_hover_color", type, Color.WHITE)
+		t.set_color("font_pressed_color", type, Color(1, 0.9, 0.82))
 		t.set_color("font_disabled_color", type, Color(0.5, 0.43, 0.43))
+		t.set_color("font_outline_color", type, Color(0, 0, 0, 0.75))
+		t.set_constant("outline_size", type, 4)
 	t.set_font("font", "Button", font())
 	var panel := _box(Color(0.052, 0.024, 0.036, 0.94), Color(0.52, 0.2, 0.18), 18, 16, Color(0, 0, 0, 0.65), 22)
 	panel.border_width_top = 3
