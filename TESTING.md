@@ -40,7 +40,7 @@ godot -s tests/test_game.gd -- shots=some/dir    # 184 checks, 0 failures (needs
 - Real GPU, fullscreen, resolution changes, VSync and frame rate.
 - Actual mouse and keyboard input (tests call the handlers directly).
 - The .exe could not be run here (Wine fails to start). `.github/workflows/windows-smoke.yml`
-  launches it headless on a Windows runner and **passed** on 28 December 2026 (startup and clean exit only,
+  launches it headless on a Windows runner and **passed** on 29 December 2026 (startup and clean exit only,
   not graphics or sound). Its log shows `Parameter "m" is null` lines, which headless Godot also prints locally
   because it has no renderer.
 
